@@ -7,35 +7,7 @@
 #include <fstream>
 #include <stdint.h>
 
-class LogLevel;
 class Logger;
-
-//日志事件
-class LogEvent{
-private:
-    std::string m_file;             //文件名
-    int32_t m_line=0;               //行号
-    uint32_t m_elapse=0;            //程序启动到现在的毫秒数
-    //LogLevel::Level m_level;      //事件等级
-    uint32_t m_threadid=0;          //线程id
-    uint32_t m_fiberid=0;           //协程id
-    uint64_t m_time=0;              //时间戳
-    std::string m_content;          
-
-public:
-    typedef std::shared_ptr<LogEvent> ptr;
-    LogEvent(const std::string file,int32_t line,uint32_t elapse,uint32_t threadid,uint16_t fiberid,uint64_t time,const std::string& content);
-
-    const std::string& getFile()const;
-    int32_t getLine()const;
-    uint32_t getElapse();
-    // LogLevel::Level getLevel()const;
-    uint32_t getThreadid()const;
-    uint32_t getFiberid()const;
-    uint64_t getTime()const;
-    const std::string getContent()const;
-
-};
 
 //日志级别
 class LogLevel{
@@ -51,6 +23,33 @@ public:
     static const char* ToString(Level level);
 };
 
+//日志事件
+class LogEvent{
+private:
+    std::string m_file;             //文件名
+    int32_t m_line=0;               //行号
+    uint32_t m_elapse=0;            //程序启动到现在的毫秒数
+    LogLevel::Level m_level;      //事件等级
+    uint32_t m_threadid=0;          //线程id
+    uint32_t m_fiberid=0;           //协程id
+    uint64_t m_time=0;              //时间戳
+    std::string m_content;          
+
+public:
+    typedef std::shared_ptr<LogEvent> ptr;
+    LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint16_t fiberid,uint64_t time,const std::string& content);
+
+    const std::string& getFile()const;
+    int32_t getLine()const;
+    uint32_t getElapse();
+    LogLevel::Level getLevel()const;
+    uint32_t getThreadid()const;
+    uint32_t getFiberid()const;
+    uint64_t getTime()const;
+    const std::string getContent()const;
+
+};
+
 //日志格式器
 class Formatter{
 public:
@@ -59,7 +58,7 @@ public:
         typedef std::shared_ptr<FormatItem> ptr;
         virtual ~FormatItem()=default;
 
-        virtual void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)=0;
+        virtual void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)=0;
 
         template<typename T>
         static Formatter::FormatItem::ptr createItem(const std::string& str){
@@ -78,7 +77,7 @@ public:
 
     Formatter(const std::string& pattern);
 
-    std::string format(std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event);
+    std::string format(std::shared_ptr<Logger> logger,LogEvent::ptr event);
 };
 
 //日志输出文件
@@ -92,7 +91,7 @@ public:
     LogAppender(LogLevel::Level level=LogLevel::Level::DEBUG,Formatter::ptr formatter=nullptr);
     virtual ~LogAppender()=default;
 
-    virtual void log(std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)=0;
+    virtual void log(std::shared_ptr<Logger> logger,LogEvent::ptr event)=0;
 
     void setFormatter(Formatter::ptr formatter);
     Formatter::ptr getFormatter()const;
@@ -106,8 +105,6 @@ private:
     std::list<LogAppender::ptr> m_appenders;    //appender集合
     Formatter::ptr m_formatter;
 
-    void log(LogLevel::Level level,LogEvent::ptr event);
-
 public:
     typedef std::shared_ptr<Logger> ptr;
     Logger(const std::string& name="root",LogLevel::Level level=LogLevel::Level::DEBUG);
@@ -115,18 +112,14 @@ public:
     Logger(const Formatter::ptr& fmt,const std::string& name="root",LogLevel::Level level=LogLevel::Level::DEBUG);
     Logger(Formatter::ptr&& fmt,const std::string& name="root",LogLevel::Level level=LogLevel::Level::DEBUG);
 
-    void debug(LogEvent::ptr event);
-    void info(LogEvent::ptr event);
-    void warn(LogEvent::ptr event);
-    void error(LogEvent::ptr event);
-    void fatal(LogEvent::ptr event);
-
     void AddAppender(LogAppender::ptr appender);
     void DelAppender(LogAppender::ptr appender);
     LogLevel::Level getLevel()const;
     void setLevel(LogLevel::Level level);
 
     const std::string getName();
+
+    void log(LogEvent::ptr event);
 };
 
 //=============== LogAppender 子类==================
@@ -136,7 +129,7 @@ public:
     typedef std::shared_ptr<StdoutLogAppender> ptr;
 
     static StdoutLogAppender::ptr getInstance();
-    void log(Logger::ptr logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void log(Logger::ptr logger,LogEvent::ptr event)override;
 
 private:
     StdoutLogAppender();
@@ -166,7 +159,7 @@ public:
     FileLogAppender& operator=(FileLogAppender&& other)=delete;
 
     static FileLogAppender::ptr getInstance();
-    void log(Logger::ptr logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void log(Logger::ptr logger,LogEvent::ptr event)override;
 
 private:
     static ptr m_self;
@@ -177,37 +170,37 @@ FileLogAppender::ptr FileLogAppender::m_self=FileLogAppender::getInstance();
 class MessageFormatItem:public Formatter::FormatItem{
 public:
     MessageFormatItem(const std::string& str){}
-    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)override;
 };
 
 class LevelFormatItem:public Formatter::FormatItem{
 public:
     LevelFormatItem(const std::string& str){}
-    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)override;
 };
 
 class ElapseFormatItem:public Formatter::FormatItem{
 public:
     ElapseFormatItem(const std::string& str){}
-    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)override;
 };
 
 class NameFormatItem:public Formatter::FormatItem{
 public:
     NameFormatItem(const std::string& str){}
-    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)override;
 };
 
 class ThreadFormatItem:public Formatter::FormatItem{
 public:
     ThreadFormatItem(const std::string& str){}
-    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)override;
 };
 
 class FiberFormatItem:public Formatter::FormatItem{
 public:
     FiberFormatItem(const std::string& str){}
-    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)override;
 };
 
 class DateTimeFormatItem:public Formatter::FormatItem{
@@ -217,31 +210,31 @@ private:
 public:
     DateTimeFormatItem(const std::string& date);
 
-    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)override;
 };
 
 class FileFormatItem:public Formatter::FormatItem{
 public:
     FileFormatItem(const std::string& str){}
-    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)override;
 };
 
 class LineFormatItem:public Formatter::FormatItem{
 public:
     LineFormatItem(const std::string& str){}
-    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)override;
 };
 
 class NewLineFormatItem:public Formatter::FormatItem{
 public:
     NewLineFormatItem(const std::string& str){}
-    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)override;
 };
 
 class TabFormatItem:public Formatter::FormatItem{
 public:
     TabFormatItem(const std::string& str){}
-    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)override;
 };
 
 class StringFormatItem:public Formatter::FormatItem{
@@ -251,5 +244,5 @@ private:
 public:
     StringFormatItem(const std::string& str);
 
-    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogLevel::Level level,LogEvent::ptr event)override;
+    void format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event)override;
 };
