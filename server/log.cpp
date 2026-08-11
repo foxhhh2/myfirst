@@ -24,7 +24,7 @@ Logger::Logger(Formatter::ptr&& fmt,const std::string& name,LogLevel::Level leve
 void Logger::log(LogEvent::ptr event){
     if(event->getLevel()>=m_level){
         for(auto& i:m_appenders){
-            i->log(shared_from_this(),event);
+            i->log(event);
         }
     }
 }
@@ -48,7 +48,7 @@ void Logger::setLevel(LogLevel::Level level){
     m_level=level;
 }
 
-const std::string Logger::getName(){
+const std::string& Logger::getName()const{
     return m_name;
 }
 
@@ -82,9 +82,9 @@ FileLogAppender::ptr FileLogAppender::getInstance(){
     return m_self;
 }
 
-void FileLogAppender::log(Logger::ptr logger,LogEvent::ptr event){
+void FileLogAppender::log(LogEvent::ptr event){
     if(event->getLevel()>=m_level){
-        m_ofilestream<<m_formatter->format(logger,event);
+        m_ofilestream<<m_formatter->format(event);
     }
 }
 
@@ -97,9 +97,9 @@ StdoutLogAppender::ptr StdoutLogAppender::getInstance(){
     return m_self;
 }
 
-void StdoutLogAppender::log(Logger::ptr logger,LogEvent::ptr event){
+void StdoutLogAppender::log(LogEvent::ptr event){
     if(event->getLevel()>=m_level){
-        std::cout<<m_formatter->format(logger,event);
+        std::cout<<m_formatter->format(event);
     }
 }
 
@@ -147,10 +147,10 @@ Formatter::Formatter(const std::string& pattern):m_pattern(pattern){
 支持宽度修饰：%-5p（左对齐占 5 位）、%20c（右对齐补空格）、%.30c（超 30 截断）‌‌
 */
 
-std::string Formatter::format(std::shared_ptr<Logger> logger,LogEvent::ptr event){
+std::string Formatter::format(LogEvent::ptr event){
     std::stringstream ss;
     for(auto& i:m_items){
-        i->format(ss,logger,event);
+        i->format(ss,event);
     }
     return ss.str();
 }
@@ -247,27 +247,27 @@ void Formatter::init(){
     }
 }
 
-void MessageFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event){
+void MessageFormatItem::format(std::ostream& os,LogEvent::ptr event){
     os<<event->getContent();
 }
 
-void LevelFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event){
+void LevelFormatItem::format(std::ostream& os,LogEvent::ptr event){
     os<<LogLevel::ToString(event->getLevel());
 }
 
-void ElapseFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event){
+void ElapseFormatItem::format(std::ostream& os,LogEvent::ptr event){
     os<<event->getElapse();
 }
 
-void NameFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event){
-    os<<logger->getName();
+void NameFormatItem::format(std::ostream& os,LogEvent::ptr event){
+    os<<event->getLoggerName();
 }
 
-void ThreadFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event){
+void ThreadFormatItem::format(std::ostream& os,LogEvent::ptr event){
     os<<event->getThreadid();
 }
 
-void FiberFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event){
+void FiberFormatItem::format(std::ostream& os,LogEvent::ptr event){
     os<<event->getFiberid();
 }
 
@@ -277,7 +277,7 @@ DateTimeFormatItem::DateTimeFormatItem(const std::string& fmt):m_fmt(fmt){
     }
 }
 
-void DateTimeFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event){
+void DateTimeFormatItem::format(std::ostream& os,LogEvent::ptr event){
     tm t;
     time_t ti=event->getTime();
     localtime_r(&ti,&t);
@@ -286,31 +286,31 @@ void DateTimeFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,
     os<<buf;
 }
 
-void FileFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event){
+void FileFormatItem::format(std::ostream& os,LogEvent::ptr event){
     os<<event->getFile();
 }
 
-void LineFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event){
+void LineFormatItem::format(std::ostream& os,LogEvent::ptr event){
     os<<event->getLine();
 }
 
-void NewLineFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event){
+void NewLineFormatItem::format(std::ostream& os,LogEvent::ptr event){
     os<<std::endl;
 }
 
-void TabFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event){
+void TabFormatItem::format(std::ostream& os,LogEvent::ptr event){
     os<<"\t";
 }
 
 StringFormatItem::StringFormatItem(const std::string& str):m_string(str){}
 
-void StringFormatItem::format(std::ostream& os,std::shared_ptr<Logger> logger,LogEvent::ptr event){
+void StringFormatItem::format(std::ostream& os,LogEvent::ptr event){
     os<<m_string;
 }
 
 //============== LogEvent =======================
-LogEvent::LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint16_t fiberid,uint64_t time,const std::string& content)
-    :m_file(file),m_level(level),m_line(line),m_elapse(elapse),m_threadid(threadid),m_fiberid(fiberid),m_time(time),m_content(content){
+LogEvent::LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint16_t fiberid,uint64_t time,std::shared_ptr<Logger> logger,const std::string& content)
+    :m_file(file),m_level(level),m_line(line),m_elapse(elapse),m_threadid(threadid),m_fiberid(fiberid),m_time(time),m_logger(logger),m_content(content){
 
 }
 
@@ -323,7 +323,7 @@ int32_t LogEvent::getLine()const{
     return m_line;
 }
 
-uint32_t LogEvent::getElapse(){
+uint32_t LogEvent::getElapse()const{
     return m_elapse;
 }
 LogLevel::Level LogEvent::getLevel()const{
@@ -341,6 +341,10 @@ uint64_t LogEvent::getTime()const{
     return m_time;
 }
 
-const std::string LogEvent::getContent()const{
+const std::string& LogEvent::getContent()const{
     return m_content;
+}
+
+const std::string& LogEvent::getLoggerName()const{
+    return m_logger->getName();
 }
