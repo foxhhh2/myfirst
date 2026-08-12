@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include <map>
 #include <string>
 #include <list>
 #include <memory>
@@ -10,6 +11,7 @@
 #include <chrono>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <stdarg.h>
 
 class Logger;
 
@@ -43,6 +45,7 @@ private:
 public:
     typedef std::shared_ptr<LogEvent> ptr;
     LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername,const std::string& content);
+    LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername);
 
     const std::string& getFile()const;
     int32_t getLine()const;
@@ -53,6 +56,8 @@ public:
     uint64_t getTime()const;
     const std::string& getContent()const;
     const std::string& getLoggerName()const;
+
+    void format(const char* fmt,...);
 };
 
 //日志格式器
@@ -79,7 +84,6 @@ private:
 
 public:
     typedef std::shared_ptr<Formatter> ptr;
-
     Formatter(const std::string& pattern);
 
     std::string format(LogEvent::ptr event);
@@ -100,6 +104,9 @@ public:
 
     void setFormatter(Formatter::ptr formatter);
     Formatter::ptr getFormatter()const;
+
+    void setLevel(LogLevel::Level level);
+    LogLevel::Level getLevel()const;
 };
 
 //日志输出器
@@ -112,10 +119,10 @@ private:
 
 public:
     typedef std::shared_ptr<Logger> ptr;
-    Logger(const std::string& name="root",LogLevel::Level level=LogLevel::Level::DEBUG);
-    Logger(const std::string& fmt,const std::string& name="root",LogLevel::Level level=LogLevel::Level::DEBUG);
-    Logger(const Formatter::ptr& fmt,const std::string& name="root",LogLevel::Level level=LogLevel::Level::DEBUG);
-    Logger(Formatter::ptr&& fmt,const std::string& name="root",LogLevel::Level level=LogLevel::Level::DEBUG);
+    Logger(LogLevel::Level level=LogLevel::Level::DEBUG,const std::string& name="root");
+    Logger(const std::string& fmt,LogLevel::Level level=LogLevel::Level::DEBUG,const std::string& name="root");
+    Logger(const Formatter::ptr& fmt,LogLevel::Level level=LogLevel::Level::DEBUG,const std::string& name="root");
+    Logger(Formatter::ptr&& fmt,LogLevel::Level level=LogLevel::Level::DEBUG,const std::string& name="root");
 
     void AddAppender(LogAppender::ptr appender);
     void DelAppender(LogAppender::ptr appender);
@@ -125,6 +132,8 @@ public:
     const std::string& getName()const;
 
     void log(LogEvent::ptr event);
+
+    Logger& operator<<(const std::string& str);
 };
 
 //=============== LogAppender 子类==================
@@ -141,7 +150,7 @@ public:
     void log(LogEvent::ptr event)override;
 
 private:
-    StdoutLogAppender();
+    StdoutLogAppender(LogLevel::Level level=LogLevel::Level::DEBUG);
     
     std::mutex mtx;
 };
@@ -247,6 +256,22 @@ public:
     void format(std::ostream& os,LogEvent::ptr event)override;
 };
 
+//============= 日志管理 =====================================
+class Log{
+private:
+    Log();
+
+    std::map<std::string,Logger::ptr> m_loggers;
+    Logger::ptr m_root;
+
+public:
+    Logger& getLogger(const std::string& name);
+    Logger& getRoot();
+    void init();
+
+    static Log* getInstance();
+};
+
 //========================== 日志宏 ==============================
 inline const auto g_program_start=std::chrono::steady_clock::now();
 inline uint32_t GetElapse(){
@@ -260,13 +285,12 @@ inline uint32_t GetThreadId(){
 inline uint64_t GetFiberId(){
     return 0;
 }
-
+#define MY_PRINT(fmt,...) 
 #define LOG_LEVEL(logger,level,fmt,...)\
     do{\
         if(logger->getLevel()<=level){\
-            char buf[4096]={0};\
-            snprintf(buf,4096,fmt,##__VA_ARGS__);\
-            LogEvent::ptr event=std::make_shared<LogEvent>(__FILE__,level,__LINE__,GetElapse(),GetThreadId(),GetFiberId(),time(nullptr),logger->getName(),buf);\
+            LogEvent::ptr event(std::make_shared<LogEvent>(__FILE__,level,__LINE__,GetElapse(),GetThreadId(),GetFiberId(),time(nullptr),logger->getName()));\
+            event->format(fmt,##__VA_ARGS__);\
             logger->log(event);\
         }\
     }while(0)

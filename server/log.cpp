@@ -1,27 +1,23 @@
 #include <iostream>
 #include <sstream>
-#include <map>
 #include <functional>
 #include <tuple>
 #include "log.h"
 
-// StdoutLogAppender::ptr StdoutLogAppender::m_self=std::shared_ptr<StdoutLogAppender>(new StdoutLogAppender());
-// FileLogAppender::ptr FileLogAppender::m_self=std::shared_ptr<FileLogAppender>(new FileLogAppender());
-
 // ========== Logger =============================
-Logger::Logger(const std::string& name,LogLevel::Level level):m_name(name),m_level(level){
+Logger::Logger(LogLevel::Level level,const std::string& name):m_name(name),m_level(level){
     m_defaultFormatter=std::make_shared<Formatter>("%d{%Y-%m-%d %H:%M:%S}%T%t%T%F%T[%p]%T[%c]%T%f:%l%T%m%n");
 }
 
-Logger::Logger(const std::string& fmt,const std::string& name,LogLevel::Level level):m_name(name),m_level(level){
+Logger::Logger(const std::string& fmt,LogLevel::Level level,const std::string& name):m_name(name),m_level(level){
     m_defaultFormatter=std::make_shared<Formatter>(fmt);
 }
 
-Logger::Logger(const Formatter::ptr& fmt,const std::string& name,LogLevel::Level level):m_name(name),m_level(level){
+Logger::Logger(const Formatter::ptr& fmt,LogLevel::Level level,const std::string& name):m_name(name),m_level(level){
     m_defaultFormatter=fmt;
 }
 
-Logger::Logger(Formatter::ptr&& fmt,const std::string& name,LogLevel::Level level):m_name(name),m_level(level),m_defaultFormatter(std::move(fmt)){}
+Logger::Logger(Formatter::ptr&& fmt,LogLevel::Level level,const std::string& name):m_name(name),m_level(level),m_defaultFormatter(std::move(fmt)){}
 
 void Logger::log(LogEvent::ptr event){
     if(event->getLevel()>=m_level){
@@ -54,6 +50,11 @@ const std::string& Logger::getName()const{
     return m_name;
 }
 
+Logger& Logger::operator<<(const std::string& str){
+    LOG_DEBUG(this,"%s",str.data());
+    return *this;
+}
+
 // =============== LogAppender ===========================
 LogAppender::LogAppender(LogLevel::Level level,Formatter::ptr formatter):m_level(level),m_formatter(formatter){}
 
@@ -63,6 +64,14 @@ void LogAppender::setFormatter(Formatter::ptr formatter){
 
 Formatter::ptr LogAppender::getFormatter()const{
     return m_formatter;
+}
+
+void LogAppender::setLevel(LogLevel::Level level){
+    m_level=level;
+}
+
+LogLevel::Level LogAppender::getLevel()const{
+    return m_level;
 }
 
 FileLogAppender::FileLogAppender(LogLevel::Level level,const std::string& filename):m_filename(filename),m_haserror(false),LogAppender(level){
@@ -98,15 +107,6 @@ bool FileLogAppender::reopen(){
     return setFile(m_filename);
 }
 
-// FileLogAppender::ptr FileLogAppender::getInstance(const std::string& filename){
-//     const std::string& path=filename.empty() ? "./server.log":filename;
-//     static std::shared_ptr<FileLogAppender> m_self(new FileLogAppender(path));
-//     if(!m_self->m_hasherror&&m_self->m_filename!=filename){
-//         m_self.reset(new FileLogAppender(filename));
-//     }
-//     return m_self;
-// }
-
 void FileLogAppender::log(LogEvent::ptr event){
     if(!m_ofilestream.is_open()||m_haserror){
         if(!reopen()){
@@ -120,7 +120,7 @@ void FileLogAppender::log(LogEvent::ptr event){
     }
 }
 
-StdoutLogAppender::StdoutLogAppender():LogAppender(){}
+StdoutLogAppender::StdoutLogAppender(LogLevel::Level level):LogAppender(level){}
 
 StdoutLogAppender::ptr StdoutLogAppender::getInstance(){
     static std::shared_ptr<StdoutLogAppender> m_self(new StdoutLogAppender());
@@ -344,6 +344,10 @@ LogEvent::LogEvent(const std::string file,LogLevel::Level level,int32_t line,uin
 
 }
 
+LogEvent::LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername)
+    :m_file(file),m_level(level),m_line(line),m_elapse(elapse),m_threadid(threadid),m_fiberid(fiberid),m_time(time),m_loggername(loggername){
+
+}
 
 const std::string& LogEvent::getFile()const{
     return m_file;
@@ -377,4 +381,43 @@ const std::string& LogEvent::getContent()const{
 
 const std::string& LogEvent::getLoggerName()const{
     return m_loggername;
+}
+
+void LogEvent::format(const char* fmt,...){
+    va_list al;
+    va_start(al,fmt);
+    char* str=nullptr;
+    int len=vasprintf(&str,fmt,al);
+    va_end(al);
+    if(len>=0){
+        m_content=str;
+        free(str);
+    }
+}
+
+//=================== Log ====================================
+Log::Log(){
+    m_root=std::make_shared<Logger>();
+    m_root->AddAppender(StdoutLogAppender::getInstance());
+}
+
+Logger& Log::getLogger(const std::string& name){
+    auto it=m_loggers.find(name);
+    if(it==m_loggers.end()){
+        return *m_root;
+    }
+    return *(it->second);
+}
+
+Logger& Log::getRoot(){
+    return *m_root;
+}
+
+void Log::init(){
+
+}
+
+Log* Log::getInstance(){
+    static Log log;
+    return &log;
 }

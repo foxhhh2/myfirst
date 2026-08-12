@@ -19,15 +19,19 @@ void filetest(){
 }
 
 int main(){
-    std::vector<std::thread> ths;
-    for(int i=0;i<N;i++){
-        ths.emplace_back(stdouttest);
-    }
-    for(auto& th:ths){
-        th.detach();
-    }
+    // std::vector<std::thread> ths;
+    // for(int i=0;i<N;i++){
+    //     ths.emplace_back(stdouttest);
+    // }
+    // for(auto& th:ths){
+    //     th.detach();
+    // }
 
-    filetest();
+    // filetest();
+
+    Log* log=Log::getInstance();
+    auto logger=log->getRoot();
+    logger<<"yyxnb"<<"nb";
 
     return 0;
 }
