@@ -3,7 +3,6 @@
 #include <map>
 #include <functional>
 #include <tuple>
-#include <ctime>
 #include "log.h"
 
 // StdoutLogAppender::ptr StdoutLogAppender::m_self=std::shared_ptr<StdoutLogAppender>(new StdoutLogAppender());
@@ -68,7 +67,7 @@ Formatter::ptr LogAppender::getFormatter()const{
 
 FileLogAppender::FileLogAppender(LogLevel::Level level,const std::string& filename):m_filename(filename),m_haserror(false),LogAppender(level){
     if(!m_filename.empty()){
-        m_ofilestream.open(m_filename);
+        m_ofilestream.open(m_filename,std::ios::app|std::ios::out);
         if(!m_ofilestream.is_open()){
             m_haserror=true;
             std::cerr<<"[LOG ERROR] FileLogAppender: failed to open file: "<<m_filename<<std::endl;
@@ -82,7 +81,7 @@ bool FileLogAppender::setFile(const std::string& filename){
         m_ofilestream.close();
     }
     m_filename=filename;
-    m_ofilestream.open(m_filename);
+    m_ofilestream.open(m_filename,std::ios::app|std::ios::out);
     if(!m_ofilestream.is_open()){
         m_haserror=true;
         std::cerr<<"[LOG ERROR] FileLogAppender: failed to open file: "<<m_filename<<std::endl;
@@ -340,7 +339,7 @@ void StringFormatItem::format(std::ostream& os,LogEvent::ptr event){
 }
 
 //============== LogEvent =======================
-LogEvent::LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint16_t fiberid,uint64_t time,std::string loggername,const std::string& content)
+LogEvent::LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername,const std::string& content)
     :m_file(file),m_level(level),m_line(line),m_elapse(elapse),m_threadid(threadid),m_fiberid(fiberid),m_time(time),m_loggername(loggername),m_content(content){
 
 }

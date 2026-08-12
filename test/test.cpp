@@ -9,15 +9,13 @@
 void stdouttest(){
     Logger::ptr log=std::make_shared<Logger>();
     log->AddAppender(StdoutLogAppender::getInstance());
-    LogEvent::ptr event=std::make_shared<LogEvent>(__FILE__,LogLevel::Level::DEBUG,__LINE__,0,pthread_self(),78,time(0),log->getName(),"yyxnb");
-    log->log(event);
+    LOG_DEBUG(log,"yyxnb");
 }
 
 void filetest(){
     Logger::ptr log=std::make_shared<Logger>();
     log->AddAppender(std::make_shared<FileLogAppender>());
-    LogEvent::ptr event=std::make_shared<LogEvent>(__FILE__,LogLevel::Level::WARN,__LINE__,0,pthread_self(),78,time(0),log->getName(),"yyxnb");
-    log->log(event);
+    LOG_WARN(log,"yyxnb");
 }
 
 int main(){

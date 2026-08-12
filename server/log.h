@@ -7,6 +7,9 @@
 #include <fstream>
 #include <mutex>
 #include <stdint.h>
+#include <chrono>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 class Logger;
 
@@ -30,16 +33,16 @@ private:
     std::string m_file;             //文件名
     int32_t m_line=0;               //行号
     uint32_t m_elapse=0;            //程序启动到现在的毫秒数
-    LogLevel::Level m_level;      //事件等级
+    LogLevel::Level m_level;        //事件等级
     uint32_t m_threadid=0;          //线程id
-    uint32_t m_fiberid=0;           //协程id
+    uint64_t m_fiberid=0;           //协程id
     uint64_t m_time=0;              //时间戳
     std::string m_content;          
-    std::string m_loggername;
+    std::string m_loggername;       
 
 public:
     typedef std::shared_ptr<LogEvent> ptr;
-    LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint16_t fiberid,uint64_t time,std::string loggername,const std::string& content);
+    LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername,const std::string& content);
 
     const std::string& getFile()const;
     int32_t getLine()const;
@@ -243,3 +246,33 @@ public:
 
     void format(std::ostream& os,LogEvent::ptr event)override;
 };
+
+//========================== 日志宏 ==============================
+inline const auto g_program_start=std::chrono::steady_clock::now();
+inline uint32_t GetElapse(){
+    return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-g_program_start).count());
+}
+
+inline uint32_t GetThreadId(){
+    return static_cast<uint32_t>(syscall(SYS_gettid));
+}
+
+inline uint64_t GetFiberId(){
+    return 0;
+}
+
+#define LOG_LEVEL(logger,level,fmt,...)\
+    do{\
+        if(logger->getLevel()<=level){\
+            char buf[4096]={0};\
+            snprintf(buf,4096,fmt,##__VA_ARGS__);\
+            LogEvent::ptr event=std::make_shared<LogEvent>(__FILE__,level,__LINE__,GetElapse(),GetThreadId(),GetFiberId(),time(nullptr),logger->getName(),buf);\
+            logger->log(event);\
+        }\
+    }while(0)
+
+#define LOG_DEBUG(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::DEBUG,fmt,##__VA_ARGS__)
+#define LOG_INFO(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::INFO,fmt,##__VA_ARGS__)
+#define LOG_WARN(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::WARN,fmt,##__VA_ARGS__)
+#define LOG_ERROR(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::ERROR,fmt,##__VA_ARGS__)
+#define LOG_FATAL(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::FATAL,fmt,##__VA_ARGS__)
