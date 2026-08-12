@@ -66,11 +66,11 @@ Formatter::ptr LogAppender::getFormatter()const{
     return m_formatter;
 }
 
-FileLogAppender::FileLogAppender(const std::string& filename):m_filename(filename),m_hasherror(false),LogAppender(LogLevel::Level::WARN){
+FileLogAppender::FileLogAppender(LogLevel::Level level,const std::string& filename):m_filename(filename),m_haserror(false),LogAppender(level){
     if(!m_filename.empty()){
         m_ofilestream.open(m_filename);
         if(!m_ofilestream.is_open()){
-            m_hasherror=true;
+            m_haserror=true;
             std::cerr<<"[LOG ERROR] FileLogAppender: failed to open file: "<<m_filename<<std::endl;
         }
     }
@@ -84,11 +84,11 @@ bool FileLogAppender::setFile(const std::string& filename){
     m_filename=filename;
     m_ofilestream.open(m_filename);
     if(!m_ofilestream.is_open()){
-        m_hasherror=true;
+        m_haserror=true;
         std::cerr<<"[LOG ERROR] FileLogAppender: failed to open file: "<<m_filename<<std::endl;
         return false;
     }
-    m_hasherror=false;
+    m_haserror=false;
     return true;
 }
 
@@ -109,11 +109,11 @@ bool FileLogAppender::reopen(){
 // }
 
 void FileLogAppender::log(LogEvent::ptr event){
-    if(!m_ofilestream.is_open()||!m_hasherror){
+    if(!m_ofilestream.is_open()||m_haserror){
         if(!reopen()){
             std::cerr<<m_formatter->format(event);
+            return;
         }
-        return;
     }
     if(event->getLevel()>=m_level){
         m_ofilestream<<m_formatter->format(event);

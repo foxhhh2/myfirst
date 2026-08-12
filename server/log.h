@@ -148,11 +148,11 @@ class FileLogAppender:public LogAppender{
 private:
     std::string m_filename;
     std::ofstream m_ofilestream;
-    bool m_hasherror=false;
+    bool m_haserror=false;
 
 public:
     typedef std::shared_ptr<FileLogAppender> ptr;
-    FileLogAppender(const std::string& filename="./server.log");
+    FileLogAppender(LogLevel::Level level=LogLevel::Level::WARN,const std::string& filename="./server.log");
     FileLogAppender(const FileLogAppender& other)=delete;
     FileLogAppender& operator=(const FileLogAppender& other)=delete;
     FileLogAppender(FileLogAppender&& other)=delete;
