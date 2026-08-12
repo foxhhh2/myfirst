@@ -34,11 +34,11 @@ private:
     uint32_t m_fiberid=0;           //协程id
     uint64_t m_time=0;              //时间戳
     std::string m_content;          
-    std::shared_ptr<Logger> m_logger;
+    std::string m_loggername;
 
 public:
     typedef std::shared_ptr<LogEvent> ptr;
-    LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint16_t fiberid,uint64_t time,std::shared_ptr<Logger> logger,const std::string& content);
+    LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint16_t fiberid,uint64_t time,std::string loggername,const std::string& content);
 
     const std::string& getFile()const;
     int32_t getLine()const;
@@ -104,7 +104,7 @@ private:
     std::string m_name;                         //日志名称
     LogLevel::Level m_level;                    //日志级别，满足日志级别才会被输出
     std::list<LogAppender::ptr> m_appenders;    //appender集合
-    Formatter::ptr m_formatter;
+    Formatter::ptr m_defaultFormatter;
 
 public:
     typedef std::shared_ptr<Logger> ptr;
@@ -128,44 +128,39 @@ public:
 class StdoutLogAppender:public LogAppender{
 public:
     typedef std::shared_ptr<StdoutLogAppender> ptr;
+    StdoutLogAppender(const StdoutLogAppender& other)=delete;
+    StdoutLogAppender& operator=(const StdoutLogAppender& other)=delete;
+    StdoutLogAppender(StdoutLogAppender&& other)=delete;
+    StdoutLogAppender& operator=(StdoutLogAppender&& other)=delete;
 
     static StdoutLogAppender::ptr getInstance();
     void log(LogEvent::ptr event)override;
 
 private:
     StdoutLogAppender();
-    StdoutLogAppender(const StdoutLogAppender& other)=delete;
-    StdoutLogAppender& operator=(const StdoutLogAppender& other)=delete;
-    StdoutLogAppender(StdoutLogAppender&& other)=delete;
-    StdoutLogAppender& operator=(StdoutLogAppender&& other)=delete;
-
-    static ptr m_self;
+    
+    
 };
-StdoutLogAppender::ptr StdoutLogAppender::m_self=StdoutLogAppender::getInstance();
 
 //输出到日志文件
 class FileLogAppender:public LogAppender{
 private:
-    FileLogAppender(const std::string& filename);
-
     std::string m_filename;
     std::ofstream m_ofilestream;
+    bool m_hasherror=false;
 
 public:
     typedef std::shared_ptr<FileLogAppender> ptr;
-
+    FileLogAppender(const std::string& filename="./server.log");
     FileLogAppender(const FileLogAppender& other)=delete;
     FileLogAppender& operator=(const FileLogAppender& other)=delete;
     FileLogAppender(FileLogAppender&& other)=delete;
     FileLogAppender& operator=(FileLogAppender&& other)=delete;
 
-    static FileLogAppender::ptr getInstance();
     void log(LogEvent::ptr event)override;
-
-private:
-    static ptr m_self;
+    bool setFile(const std::string& filename);
+    bool reopen();
 };
-FileLogAppender::ptr FileLogAppender::m_self=FileLogAppender::getInstance();
 
 //=================== FormatItem 子类 ==============================
 class MessageFormatItem:public Formatter::FormatItem{

@@ -6,20 +6,23 @@
 #include <ctime>
 #include "log.h"
 
+// StdoutLogAppender::ptr StdoutLogAppender::m_self=std::shared_ptr<StdoutLogAppender>(new StdoutLogAppender());
+// FileLogAppender::ptr FileLogAppender::m_self=std::shared_ptr<FileLogAppender>(new FileLogAppender());
+
 // ========== Logger =============================
 Logger::Logger(const std::string& name,LogLevel::Level level):m_name(name),m_level(level){
-    m_formatter=std::make_shared<Formatter>("%d{%Y-%m-%d %H:%M:%S}%T%t%T%F%T[%p]%T[%c]%T%f:%l%T%m%n");
+    m_defaultFormatter=std::make_shared<Formatter>("%d{%Y-%m-%d %H:%M:%S}%T%t%T%F%T[%p]%T[%c]%T%f:%l%T%m%n");
 }
 
 Logger::Logger(const std::string& fmt,const std::string& name,LogLevel::Level level):m_name(name),m_level(level){
-    m_formatter=std::make_shared<Formatter>(fmt);
+    m_defaultFormatter=std::make_shared<Formatter>(fmt);
 }
 
 Logger::Logger(const Formatter::ptr& fmt,const std::string& name,LogLevel::Level level):m_name(name),m_level(level){
-    m_formatter=fmt;
+    m_defaultFormatter=fmt;
 }
 
-Logger::Logger(Formatter::ptr&& fmt,const std::string& name,LogLevel::Level level):m_name(name),m_level(level),m_formatter(std::move(fmt)){}
+Logger::Logger(Formatter::ptr&& fmt,const std::string& name,LogLevel::Level level):m_name(name),m_level(level),m_defaultFormatter(std::move(fmt)){}
 
 void Logger::log(LogEvent::ptr event){
     if(event->getLevel()>=m_level){
@@ -31,7 +34,7 @@ void Logger::log(LogEvent::ptr event){
 
 void Logger::AddAppender(LogAppender::ptr appender){
     if(appender->getFormatter()==nullptr){
-        appender->setFormatter(m_formatter);
+        appender->setFormatter(m_defaultFormatter);
     }
     m_appenders.push_back(appender);
 }
@@ -63,37 +66,65 @@ Formatter::ptr LogAppender::getFormatter()const{
     return m_formatter;
 }
 
-FileLogAppender::FileLogAppender(const std::string& filename):m_filename(filename),LogAppender(){
-    m_ofilestream.open(m_filename);
+FileLogAppender::FileLogAppender(const std::string& filename):m_filename(filename),m_hasherror(false),LogAppender(LogLevel::Level::WARN){
+    if(!m_filename.empty()){
+        m_ofilestream.open(m_filename);
+        if(!m_ofilestream.is_open()){
+            m_hasherror=true;
+            std::cerr<<"[LOG ERROR] FileLogAppender: failed to open file: "<<m_filename<<std::endl;
+        }
+    }
 }
 
-// bool FileLogAppender::reopen(){
-//     if(m_ofilestream.is_open()){
-//         m_ofilestream.close();
+bool FileLogAppender::setFile(const std::string& filename){
+    if(m_ofilestream.is_open()){
+        m_ofilestream.flush();
+        m_ofilestream.close();
+    }
+    m_filename=filename;
+    m_ofilestream.open(m_filename);
+    if(!m_ofilestream.is_open()){
+        m_hasherror=true;
+        std::cerr<<"[LOG ERROR] FileLogAppender: failed to open file: "<<m_filename<<std::endl;
+        return false;
+    }
+    m_hasherror=false;
+    return true;
+}
+
+bool FileLogAppender::reopen(){
+    if(m_filename.empty()){
+        return false;
+    }
+    return setFile(m_filename);
+}
+
+// FileLogAppender::ptr FileLogAppender::getInstance(const std::string& filename){
+//     const std::string& path=filename.empty() ? "./server.log":filename;
+//     static std::shared_ptr<FileLogAppender> m_self(new FileLogAppender(path));
+//     if(!m_self->m_hasherror&&m_self->m_filename!=filename){
+//         m_self.reset(new FileLogAppender(filename));
 //     }
-//     m_ofilestream.open(m_filename);
-//     return m_ofilestream.is_open();
+//     return m_self;
 // }
 
-FileLogAppender::ptr FileLogAppender::getInstance(){
-    if(m_self==nullptr){
-        m_self=std::shared_ptr<FileLogAppender>(new FileLogAppender("/home/fox/code/server/server.log"));
-    }
-    return m_self;
-}
-
 void FileLogAppender::log(LogEvent::ptr event){
+    if(!m_ofilestream.is_open()||!m_hasherror){
+        if(!reopen()){
+            std::cerr<<m_formatter->format(event);
+        }
+        return;
+    }
     if(event->getLevel()>=m_level){
         m_ofilestream<<m_formatter->format(event);
+        m_ofilestream.flush();
     }
 }
 
 StdoutLogAppender::StdoutLogAppender():LogAppender(){}
 
 StdoutLogAppender::ptr StdoutLogAppender::getInstance(){
-    if(m_self==nullptr){
-        m_self=std::shared_ptr<StdoutLogAppender>(new StdoutLogAppender());
-    }
+    static std::shared_ptr<StdoutLogAppender> m_self(new StdoutLogAppender());
     return m_self;
 }
 
@@ -159,7 +190,6 @@ void Formatter::init(){
     //str,format,type
     std::vector<std::tuple<std::string,std::string,int>> vec;
     std::string str;
-    size_t last_pos=0;
     int n=m_pattern.size();
     for(size_t i=0;i<n;i++){
         if(m_pattern[i]!='%'){
@@ -210,10 +240,10 @@ void Formatter::init(){
             }
             i=pos-1;
         }
-        if(!str.empty()){
-            vec.emplace_back(str,"",0);
-            str.clear();
-        }
+    }
+    if(!str.empty()){
+        vec.emplace_back(str,"",0);
+        str.clear();
     }
     static std::map<std::string,std::function<FormatItem::ptr(const std::string& str)>> s_format_items={
         {"m",FormatItem::createItem<MessageFormatItem>},
@@ -309,8 +339,8 @@ void StringFormatItem::format(std::ostream& os,LogEvent::ptr event){
 }
 
 //============== LogEvent =======================
-LogEvent::LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint16_t fiberid,uint64_t time,std::shared_ptr<Logger> logger,const std::string& content)
-    :m_file(file),m_level(level),m_line(line),m_elapse(elapse),m_threadid(threadid),m_fiberid(fiberid),m_time(time),m_logger(logger),m_content(content){
+LogEvent::LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint16_t fiberid,uint64_t time,std::string loggername,const std::string& content)
+    :m_file(file),m_level(level),m_line(line),m_elapse(elapse),m_threadid(threadid),m_fiberid(fiberid),m_time(time),m_loggername(loggername),m_content(content){
 
 }
 
@@ -346,5 +376,5 @@ const std::string& LogEvent::getContent()const{
 }
 
 const std::string& LogEvent::getLoggerName()const{
-    return m_logger->getName();
+    return m_loggername;
 }
