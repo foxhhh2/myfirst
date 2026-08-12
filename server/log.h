@@ -5,6 +5,7 @@
 #include <list>
 #include <memory>
 #include <fstream>
+#include <mutex>
 #include <stdint.h>
 
 class Logger;
@@ -139,7 +140,7 @@ public:
 private:
     StdoutLogAppender();
     
-    
+    std::mutex mtx;
 };
 
 //输出到日志文件

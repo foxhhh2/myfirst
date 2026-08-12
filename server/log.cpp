@@ -129,6 +129,7 @@ StdoutLogAppender::ptr StdoutLogAppender::getInstance(){
 }
 
 void StdoutLogAppender::log(LogEvent::ptr event){
+    std::lock_guard<std::mutex> lock(mtx);
     if(event->getLevel()>=m_level){
         std::cout<<m_formatter->format(event);
     }
