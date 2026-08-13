@@ -32,7 +32,7 @@ public:
 //日志事件
 class LogEvent{
 private:
-    std::string m_file;             //文件名
+    const char* m_file;             //文件名
     int32_t m_line=0;               //行号
     uint32_t m_elapse=0;            //程序启动到现在的毫秒数
     LogLevel::Level m_level;        //事件等级
@@ -44,10 +44,10 @@ private:
 
 public:
     typedef std::shared_ptr<LogEvent> ptr;
-    LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername,const std::string& content);
-    LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername);
+    LogEvent(const char* file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername,const std::string& content);
+    LogEvent(const char* file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername);
 
-    const std::string& getFile()const;
+    const char* getFile()const;
     int32_t getLine()const;
     uint32_t getElapse()const;
     LogLevel::Level getLevel()const;
@@ -135,7 +135,7 @@ public:
 };
 
 //日志输出器
-class Logger:public std::enable_shared_from_this<Logger>{
+class Logger{
 private:
     std::string m_name;                         //日志名称
     LogLevel::Level m_level;                    //日志级别，满足日志级别才会被输出
@@ -186,6 +186,7 @@ private:
     std::string m_filename;
     std::ofstream m_ofilestream;
     bool m_haserror=false;
+    std::mutex mtx;
 
 public:
     typedef std::shared_ptr<FileLogAppender> ptr;
@@ -314,11 +315,13 @@ inline uint64_t GetFiberId(){
 }
 
 #define LOG_FMT_LEVEL(logger,level,fmt,...)\
-    if(logger->getLevel()<=level){\
-        LogEvent::ptr event(std::make_shared<LogEvent>(__FILE__,level,__LINE__,GetElapse(),GetThreadId(),GetFiberId(),time(nullptr),logger->getName()));\
-        event->format(fmt,##__VA_ARGS__);\
-        logger->log(event);\
-    }
+    do{\
+        if(logger->getLevel()<=level){\
+            LogEvent::ptr event(std::make_shared<LogEvent>(__FILE__,level,__LINE__,GetElapse(),GetThreadId(),GetFiberId(),time(nullptr),logger->getName()));\
+            event->format(fmt,##__VA_ARGS__);\
+            logger->log(event);\
+        }\
+    }while(0)
 #define LOG_FMT_DEBUG(logger,fmt,...) LOG_FMT_LEVEL(logger,LogLevel::Level::DEBUG,fmt,##__VA_ARGS__)
 #define LOG_FMT_INFO(logger,fmt,...) LOG_FMT_LEVEL(logger,LogLevel::Level::INFO,fmt,##__VA_ARGS__)
 #define LOG_FMT_WARN(logger,fmt,...) LOG_FMT_LEVEL(logger,LogLevel::Level::WARN,fmt,##__VA_ARGS__)
@@ -326,8 +329,9 @@ inline uint64_t GetFiberId(){
 #define LOG_FMT_FATAL(logger,fmt,...) LOG_FMT_LEVEL(logger,LogLevel::Level::FATAL,fmt,##__VA_ARGS__)
 
 #define LOG_LEVEL(logger,level)\
-    if(logger->getLevel()<=level)\
-        LogEventWrap(std::make_shared<LogEvent>(__FILE__,level,__LINE__,GetElapse(),GetThreadId(),GetFiberId(),time(nullptr),logger->getName()),logger).SS()
+    for(int i=0;i<1;i++)\
+        if(logger->getLevel()<=level)\
+            LogEventWrap(std::make_shared<LogEvent>(__FILE__,level,__LINE__,GetElapse(),GetThreadId(),GetFiberId(),time(nullptr),logger->getName()),logger).SS()
 #define LOG_DEBUG(logger) LOG_LEVEL(logger,LogLevel::Level::DEBUG)
 #define LOG_INFO(logger) LOG_LEVEL(logger,LogLevel::Level::INFO)
 #define LOG_WARN(logger) LOG_LEVEL(logger,LogLevel::Level::WARN)

@@ -110,11 +110,13 @@ bool FileLogAppender::reopen(){
 void FileLogAppender::log(LogEvent::ptr event){
     if(!m_ofilestream.is_open()||m_haserror){
         if(!reopen()){
+            std::lock_guard<std::mutex> lock(mtx);
             std::cerr<<m_formatter->format(event);
             return;
         }
     }
     if(event->getLevel()>=m_level){
+        std::lock_guard<std::mutex> lock(mtx);
         m_ofilestream<<m_formatter->format(event);
         m_ofilestream.flush();
     }
@@ -339,17 +341,17 @@ void StringFormatItem::format(std::ostream& os,LogEvent::ptr event){
 }
 
 //============== LogEvent =======================
-LogEvent::LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername,const std::string& content)
+LogEvent::LogEvent(const char* file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername,const std::string& content)
     :m_file(file),m_level(level),m_line(line),m_elapse(elapse),m_threadid(threadid),m_fiberid(fiberid),m_time(time),m_loggername(loggername),m_content(content){
 
 }
 
-LogEvent::LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername)
+LogEvent::LogEvent(const char* file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername)
     :m_file(file),m_level(level),m_line(line),m_elapse(elapse),m_threadid(threadid),m_fiberid(fiberid),m_time(time),m_loggername(loggername){
 
 }
 
-const std::string& LogEvent::getFile()const{
+const char* LogEvent::getFile()const{
     return m_file;
 }
 
