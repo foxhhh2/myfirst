@@ -51,7 +51,7 @@ const std::string& Logger::getName()const{
 }
 
 Logger& Logger::operator<<(const std::string& str){
-    LOG_DEBUG(this,"%s",str.data());
+    LOG_FMT_DEBUG(this,"%s",str.data());
     return *this;
 }
 
@@ -375,12 +375,16 @@ uint64_t LogEvent::getTime()const{
     return m_time;
 }
 
-const std::string& LogEvent::getContent()const{
-    return m_content;
+std::string LogEvent::getContent()const{
+    return m_content.str();
 }
 
 const std::string& LogEvent::getLoggerName()const{
     return m_loggername;
+}
+
+std::stringstream& LogEvent::SS(){
+    return m_content;
 }
 
 void LogEvent::format(const char* fmt,...){
@@ -390,9 +394,16 @@ void LogEvent::format(const char* fmt,...){
     int len=vasprintf(&str,fmt,al);
     va_end(al);
     if(len>=0){
-        m_content=str;
+        m_content.str(str);
         free(str);
     }
+}
+
+//======================== LogEventWrap ===============================
+LogEventWrap::LogEventWrap(LogEvent::ptr event,std::shared_ptr<Logger> logger):m_event(event),m_logger(logger){}
+
+LogEventWrap::~LogEventWrap(){
+    m_logger->log(m_event);
 }
 
 //=================== Log ====================================
@@ -401,12 +412,24 @@ Log::Log(){
     m_root->AddAppender(StdoutLogAppender::getInstance());
 }
 
+Logger::ptr Log::getLogger(const std::string& name,int){
+    auto it=m_loggers.find(name);
+    if(it==m_loggers.end()){
+        return m_root;
+    }
+    return it->second;
+}
+
 Logger& Log::getLogger(const std::string& name){
     auto it=m_loggers.find(name);
     if(it==m_loggers.end()){
         return *m_root;
     }
     return *(it->second);
+}
+
+Logger::ptr Log::getRoot(int){
+    return m_root;
 }
 
 Logger& Log::getRoot(){

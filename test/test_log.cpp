@@ -9,13 +9,13 @@
 void stdouttest(){
     Logger::ptr log=std::make_shared<Logger>();
     log->AddAppender(StdoutLogAppender::getInstance());
-    LOG_DEBUG(log,"yyxnb");
+    LOG_FMT_DEBUG(log,"yyxnb");
 }
 
 void filetest(){
     Logger::ptr log=std::make_shared<Logger>();
     log->AddAppender(std::make_shared<FileLogAppender>());
-    LOG_WARN(log,"yyxnb");
+    LOG_FMT_WARN(log,"yyxnb");
 }
 
 int main(){
@@ -29,9 +29,11 @@ int main(){
 
     // filetest();
 
-    Log* log=Log::getInstance();
-    auto logger=log->getRoot();
-    logger<<"yyxnb"<<"nb";
+    // Log* log=Log::getInstance();
+    // auto logger=log->getRoot();
+    // logger<<"yyxnb"<<"nb";
+
+    LOG_ERROR(LOG_ROOT)<<"yyxnb"<<"yk";
 
     return 0;
 }

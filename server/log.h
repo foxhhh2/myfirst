@@ -39,7 +39,7 @@ private:
     uint32_t m_threadid=0;          //线程id
     uint64_t m_fiberid=0;           //协程id
     uint64_t m_time=0;              //时间戳
-    std::string m_content;          
+    std::stringstream m_content;    
     std::string m_loggername;       
 
 public:
@@ -54,10 +54,35 @@ public:
     uint32_t getThreadid()const;
     uint32_t getFiberid()const;
     uint64_t getTime()const;
-    const std::string& getContent()const;
+    std::string getContent()const;
     const std::string& getLoggerName()const;
 
+    std::stringstream& SS();
+
     void format(const char* fmt,...);
+};
+
+//LogEvent包装器 RAII自动输出
+class LogEventWrap{
+private:
+    LogEvent::ptr m_event;
+    std::shared_ptr<Logger> m_logger;
+
+public:
+    typedef std::shared_ptr<LogEventWrap> ptr;
+    LogEventWrap(LogEvent::ptr event,std::shared_ptr<Logger> logger);
+    ~LogEventWrap();
+
+    template<typename T>
+    std::stringstream& operator<<(const T& data){
+        std::stringstream* ss=&m_event->SS();
+        (*ss)<<data;
+        return *ss;
+    }
+
+    std::stringstream& SS(){
+        return m_event->SS();
+    }
 };
 
 //日志格式器
@@ -265,7 +290,9 @@ private:
     Logger::ptr m_root;
 
 public:
+    Logger::ptr getLogger(const std::string& name,int);
     Logger& getLogger(const std::string& name);
+    Logger::ptr getRoot(int);
     Logger& getRoot();
     void init();
 
@@ -285,18 +312,25 @@ inline uint32_t GetThreadId(){
 inline uint64_t GetFiberId(){
     return 0;
 }
-#define MY_PRINT(fmt,...) 
-#define LOG_LEVEL(logger,level,fmt,...)\
-    do{\
-        if(logger->getLevel()<=level){\
-            LogEvent::ptr event(std::make_shared<LogEvent>(__FILE__,level,__LINE__,GetElapse(),GetThreadId(),GetFiberId(),time(nullptr),logger->getName()));\
-            event->format(fmt,##__VA_ARGS__);\
-            logger->log(event);\
-        }\
-    }while(0)
 
-#define LOG_DEBUG(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::DEBUG,fmt,##__VA_ARGS__)
-#define LOG_INFO(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::INFO,fmt,##__VA_ARGS__)
-#define LOG_WARN(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::WARN,fmt,##__VA_ARGS__)
-#define LOG_ERROR(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::ERROR,fmt,##__VA_ARGS__)
-#define LOG_FATAL(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::FATAL,fmt,##__VA_ARGS__)
+#define LOG_FMT_LEVEL(logger,level,fmt,...)\
+    if(logger->getLevel()<=level){\
+        LogEvent::ptr event(std::make_shared<LogEvent>(__FILE__,level,__LINE__,GetElapse(),GetThreadId(),GetFiberId(),time(nullptr),logger->getName()));\
+        event->format(fmt,##__VA_ARGS__);\
+        logger->log(event);\
+    }
+#define LOG_FMT_DEBUG(logger,fmt,...) LOG_FMT_LEVEL(logger,LogLevel::Level::DEBUG,fmt,##__VA_ARGS__)
+#define LOG_FMT_INFO(logger,fmt,...) LOG_FMT_LEVEL(logger,LogLevel::Level::INFO,fmt,##__VA_ARGS__)
+#define LOG_FMT_WARN(logger,fmt,...) LOG_FMT_LEVEL(logger,LogLevel::Level::WARN,fmt,##__VA_ARGS__)
+#define LOG_FMT_ERROR(logger,fmt,...) LOG_FMT_LEVEL(logger,LogLevel::Level::ERROR,fmt,##__VA_ARGS__)
+#define LOG_FMT_FATAL(logger,fmt,...) LOG_FMT_LEVEL(logger,LogLevel::Level::FATAL,fmt,##__VA_ARGS__)
+
+#define LOG_LEVEL(logger,level)\
+    if(logger->getLevel()<=level)\
+        LogEventWrap(std::make_shared<LogEvent>(__FILE__,level,__LINE__,GetElapse(),GetThreadId(),GetFiberId(),time(nullptr),logger->getName()),logger).SS()
+#define LOG_DEBUG(logger) LOG_LEVEL(logger,LogLevel::Level::DEBUG)
+#define LOG_INFO(logger) LOG_LEVEL(logger,LogLevel::Level::INFO)
+#define LOG_WARN(logger) LOG_LEVEL(logger,LogLevel::Level::WARN)
+#define LOG_ERROR(logger) LOG_LEVEL(logger,LogLevel::Level::ERROR)
+#define LOG_FATAL(logger) LOG_LEVEL(logger,LogLevel::Level::FATAL)
+#define LOG_ROOT Log::getInstance()->getRoot(1)
