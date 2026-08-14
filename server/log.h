@@ -1,278 +1,56 @@
 #pragma once
 
-#include <vector>
-#include <string>
-#include <list>
-#include <memory>
-#include <fstream>
-#include <mutex>
-#include <stdint.h>
-#include <chrono>
-#include <sys/syscall.h>
-#include <unistd.h>
+#include <stdarg.h>
+#include "logger.h"
+#include "appender.h"
+#include "logevent.h"
+#include "formatter.h"
+#include "loglevel.h"
+#include "logstream.h"
 
-class Logger;
+namespace server{
 
-//日志级别
-class LogLevel{
-public:
-    enum Level{
-        DEBUG=1,
-        INFO=2,
-        WARN=3,
-        ERROR=4,
-        FATAL=5
-    };
+inline std::string format(const char* fmt,...){
+    va_list args;
+    va_start(args,fmt);
+    va_list args2;
+    va_copy(args2,args);
 
-    static const char* ToString(Level level);
-};
+    int ret=vsnprintf(nullptr,0,fmt,args2);
+    va_end(args2);
+    if(ret<0){
+        return {};
+    }
 
-//日志事件
-class LogEvent{
-private:
-    std::string m_file;             //文件名
-    int32_t m_line=0;               //行号
-    uint32_t m_elapse=0;            //程序启动到现在的毫秒数
-    LogLevel::Level m_level;        //事件等级
-    uint32_t m_threadid=0;          //线程id
-    uint64_t m_fiberid=0;           //协程id
-    uint64_t m_time=0;              //时间戳
-    std::string m_content;          
-    std::string m_loggername;       
-
-public:
-    typedef std::shared_ptr<LogEvent> ptr;
-    LogEvent(const std::string file,LogLevel::Level level,int32_t line,uint32_t elapse,uint32_t threadid,uint64_t fiberid,uint64_t time,std::string loggername,const std::string& content);
-
-    const std::string& getFile()const;
-    int32_t getLine()const;
-    uint32_t getElapse()const;
-    LogLevel::Level getLevel()const;
-    uint32_t getThreadid()const;
-    uint32_t getFiberid()const;
-    uint64_t getTime()const;
-    const std::string& getContent()const;
-    const std::string& getLoggerName()const;
-};
-
-//日志格式器
-class Formatter{
-public:
-    class FormatItem{
-    public:
-        typedef std::shared_ptr<FormatItem> ptr;
-        virtual ~FormatItem()=default;
-
-        virtual void format(std::ostream& os,LogEvent::ptr event)=0;
-
-        template<typename T>
-        static Formatter::FormatItem::ptr createItem(const std::string& str){
-            return std::make_shared<T>(str);
-        }
-    };
-
-private:
-    void init();
-
-    std::vector<FormatItem::ptr> m_items;
-    std::string m_pattern;
-
-public:
-    typedef std::shared_ptr<Formatter> ptr;
-
-    Formatter(const std::string& pattern);
-
-    std::string format(LogEvent::ptr event);
-};
-
-//日志输出文件
-class LogAppender{
-protected:
-    LogLevel::Level m_level;
-    Formatter::ptr m_formatter;
-
-public:
-    typedef std::shared_ptr<LogAppender> ptr;
-    LogAppender(LogLevel::Level level=LogLevel::Level::DEBUG,Formatter::ptr formatter=nullptr);
-    virtual ~LogAppender()=default;
-
-    virtual void log(LogEvent::ptr event)=0;
-
-    void setFormatter(Formatter::ptr formatter);
-    Formatter::ptr getFormatter()const;
-};
-
-//日志输出器
-class Logger:public std::enable_shared_from_this<Logger>{
-private:
-    std::string m_name;                         //日志名称
-    LogLevel::Level m_level;                    //日志级别，满足日志级别才会被输出
-    std::list<LogAppender::ptr> m_appenders;    //appender集合
-    Formatter::ptr m_defaultFormatter;
-
-public:
-    typedef std::shared_ptr<Logger> ptr;
-    Logger(const std::string& name="root",LogLevel::Level level=LogLevel::Level::DEBUG);
-    Logger(const std::string& fmt,const std::string& name="root",LogLevel::Level level=LogLevel::Level::DEBUG);
-    Logger(const Formatter::ptr& fmt,const std::string& name="root",LogLevel::Level level=LogLevel::Level::DEBUG);
-    Logger(Formatter::ptr&& fmt,const std::string& name="root",LogLevel::Level level=LogLevel::Level::DEBUG);
-
-    void AddAppender(LogAppender::ptr appender);
-    void DelAppender(LogAppender::ptr appender);
-    LogLevel::Level getLevel()const;
-    void setLevel(LogLevel::Level level);
-
-    const std::string& getName()const;
-
-    void log(LogEvent::ptr event);
-};
-
-//=============== LogAppender 子类==================
-//输出到控制台
-class StdoutLogAppender:public LogAppender{
-public:
-    typedef std::shared_ptr<StdoutLogAppender> ptr;
-    StdoutLogAppender(const StdoutLogAppender& other)=delete;
-    StdoutLogAppender& operator=(const StdoutLogAppender& other)=delete;
-    StdoutLogAppender(StdoutLogAppender&& other)=delete;
-    StdoutLogAppender& operator=(StdoutLogAppender&& other)=delete;
-
-    static StdoutLogAppender::ptr getInstance();
-    void log(LogEvent::ptr event)override;
-
-private:
-    StdoutLogAppender();
+    std::string buf(ret,'\0');
+    ret=vsnprintf(buf.data(),buf.size()+1,fmt,args);
+    va_end(args);
+    return buf;
+}
     
-    std::mutex mtx;
-};
+} // namespace server
 
-//输出到日志文件
-class FileLogAppender:public LogAppender{
-private:
-    std::string m_filename;
-    std::ofstream m_ofilestream;
-    bool m_haserror=false;
-
-public:
-    typedef std::shared_ptr<FileLogAppender> ptr;
-    FileLogAppender(LogLevel::Level level=LogLevel::Level::WARN,const std::string& filename="./server.log");
-    FileLogAppender(const FileLogAppender& other)=delete;
-    FileLogAppender& operator=(const FileLogAppender& other)=delete;
-    FileLogAppender(FileLogAppender&& other)=delete;
-    FileLogAppender& operator=(FileLogAppender&& other)=delete;
-
-    void log(LogEvent::ptr event)override;
-    bool setFile(const std::string& filename);
-    bool reopen();
-};
-
-//=================== FormatItem 子类 ==============================
-class MessageFormatItem:public Formatter::FormatItem{
-public:
-    MessageFormatItem(const std::string& str){}
-    void format(std::ostream& os,LogEvent::ptr event)override;
-};
-
-class LevelFormatItem:public Formatter::FormatItem{
-public:
-    LevelFormatItem(const std::string& str){}
-    void format(std::ostream& os,LogEvent::ptr event)override;
-};
-
-class ElapseFormatItem:public Formatter::FormatItem{
-public:
-    ElapseFormatItem(const std::string& str){}
-    void format(std::ostream& os,LogEvent::ptr event)override;
-};
-
-class NameFormatItem:public Formatter::FormatItem{
-public:
-    NameFormatItem(const std::string& str){}
-    void format(std::ostream& os,LogEvent::ptr event)override;
-};
-
-class ThreadFormatItem:public Formatter::FormatItem{
-public:
-    ThreadFormatItem(const std::string& str){}
-    void format(std::ostream& os,LogEvent::ptr event)override;
-};
-
-class FiberFormatItem:public Formatter::FormatItem{
-public:
-    FiberFormatItem(const std::string& str){}
-    void format(std::ostream& os,LogEvent::ptr event)override;
-};
-
-class DateTimeFormatItem:public Formatter::FormatItem{
-private:
-    std::string m_fmt;
-
-public:
-    DateTimeFormatItem(const std::string& date);
-
-    void format(std::ostream& os,LogEvent::ptr event)override;
-};
-
-class FileFormatItem:public Formatter::FormatItem{
-public:
-    FileFormatItem(const std::string& str){}
-    void format(std::ostream& os,LogEvent::ptr event)override;
-};
-
-class LineFormatItem:public Formatter::FormatItem{
-public:
-    LineFormatItem(const std::string& str){}
-    void format(std::ostream& os,LogEvent::ptr event)override;
-};
-
-class NewLineFormatItem:public Formatter::FormatItem{
-public:
-    NewLineFormatItem(const std::string& str){}
-    void format(std::ostream& os,LogEvent::ptr event)override;
-};
-
-class TabFormatItem:public Formatter::FormatItem{
-public:
-    TabFormatItem(const std::string& str){}
-    void format(std::ostream& os,LogEvent::ptr event)override;
-};
-
-class StringFormatItem:public Formatter::FormatItem{
-private:
-    std::string m_string;
-
-public:
-    StringFormatItem(const std::string& str);
-
-    void format(std::ostream& os,LogEvent::ptr event)override;
-};
-
-//========================== 日志宏 ==============================
-inline const auto g_program_start=std::chrono::steady_clock::now();
-inline uint32_t GetElapse(){
-    return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-g_program_start).count());
-}
-
-inline uint32_t GetThreadId(){
-    return static_cast<uint32_t>(syscall(SYS_gettid));
-}
-
-inline uint64_t GetFiberId(){
-    return 0;
-}
-
-#define LOG_LEVEL(logger,level,fmt,...)\
+//=============== 日志宏 ==================================
+#define LOG_FMT_LEVEL(logger,level,fmt,...)\
     do{\
-        if(logger->getLevel()<=level){\
-            char buf[4096]={0};\
-            snprintf(buf,4096,fmt,##__VA_ARGS__);\
-            LogEvent::ptr event=std::make_shared<LogEvent>(__FILE__,level,__LINE__,GetElapse(),GetThreadId(),GetFiberId(),time(nullptr),logger->getName(),buf);\
-            logger->log(event);\
+        if(level<=logger->getLevel()){\
+            logger->log(level,__FILE__,__LINE__,server::format(fmt,##__VA_ARGS__));\
         }\
     }while(0)
+#define LOG_FMT_TRACE(logger,fmt,...) LOG_FMT_LEVEL(logger,server::LogLevel::TRACE,fmt,##__VA_ARGS__)
+#define LOG_FMT_DEBUG(logger,fmt,...) LOG_FMT_LEVEL(logger,server::LogLevel::DEBUG,fmt,##__VA_ARGS__)
+#define LOG_FMT_INFO(logger,fmt,...) LOG_FMT_LEVEL(logger,server::LogLevel::INFO,fmt,##__VA_ARGS__)
+#define LOG_FMT_WARN(logger,fmt,...) LOG_FMT_LEVEL(logger,server::LogLevel::WARN,fmt,##__VA_ARGS__)
+#define LOG_FMT_ERROR(logger,fmt,...) LOG_FMT_LEVEL(logger,server::LogLevel::ERROR,fmt,##__VA_ARGS__)
+#define LOG_FMT_FATAL(logger,fmt,...) LOG_FMT_LEVEL(logger,server::LogLevel::FATAL,fmt,##__VA_ARGS__)
+#define LOGGER_ROOT server::Log::GetInstance().root(1)
+#define LOGGER(name) server::Log::GetInstance().GetLogger(name,1)
 
-#define LOG_DEBUG(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::DEBUG,fmt,##__VA_ARGS__)
-#define LOG_INFO(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::INFO,fmt,##__VA_ARGS__)
-#define LOG_WARN(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::WARN,fmt,##__VA_ARGS__)
-#define LOG_ERROR(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::ERROR,fmt,##__VA_ARGS__)
-#define LOG_FATAL(logger,fmt,...) LOG_LEVEL(logger,LogLevel::Level::FATAL,fmt,##__VA_ARGS__)
+#define LOG_LEVEL(logger,level)\
+    server::LogStream(logger,level,__FILE__,__LINE__)
+#define LOG_TRACE(logger) LOG_LEVEL(logger,server::LogLevel::TRACE)
+#define LOG_DEBUG(logger) LOG_LEVEL(logger,server::LogLevel::DEBUG)
+#define LOG_INFO(logger) LOG_LEVEL(logger,server::LogLevel::INFO)
+#define LOG_WARN(logger) LOG_LEVEL(logger,server::LogLevel::WARN)
+#define LOG_ERROR(logger) LOG_LEVEL(logger,server::LogLevel::ERROR)
+#define LOG_FATAL(logger) LOG_LEVEL(logger,server::LogLevel::FATAL)
