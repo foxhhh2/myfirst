@@ -24,13 +24,13 @@ link_directories(lib)
 add_executable(test_config ${TEST_CONFIG_SRC})
 target_link_libraries(test_config log)
 
-# 日志系统性能对比：你的版本(server) vs 我的版本(new_log)
-add_executable(log_bench
-    test/bench_their.cpp
-    test/bench_mine.cpp
-    test/bench_main.cpp
-    new_log/layout.cpp
-    new_log/appender.cpp
-    new_log/logger.cpp
-)
-target_link_libraries(log_bench log pthread)
+# # 日志系统性能对比：你的版本(server) vs 我的版本(new_log)
+# add_executable(log_bench
+#     test/bench_their.cpp
+#     test/bench_mine.cpp
+#     test/bench_main.cpp
+#     new_log/layout.cpp
+#     new_log/appender.cpp
+#     new_log/logger.cpp
+# )
+# target_link_libraries(log_bench log pthread)
