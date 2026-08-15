@@ -73,9 +73,9 @@ public:
                 ret+=std::format("{}",val[i]);
                 break;
             }
-            ret+=std::format("{},",val[i]);
+            ret+=std::format("{}, ",val[i]);
         }
-        ret+="]";
+        ret+=']';
         return ret;
     }
 };
@@ -102,9 +102,119 @@ public:
                 ret+=std::format("{}",*it);
                 break;
             }
-            ret+=std::format("{},",*it);
+            ret+=std::format("{}, ",*it);
         }
-        ret+="]";
+        ret+=']';
+        return ret;
+    }
+};
+
+template<class T>
+class BasicCast<std::set<T>>{
+public:
+    std::set<T> operator()(const std::string& str){
+        YAML::Node node=YAML::Load(str);
+        std::set<T> st;
+        int n=node.size();
+        for(int i=0;i<n;i++){
+            st.emplace(node[i].as<T>());
+        }
+        return st;
+    }
+    std::string operator()(const std::set<T>& val){
+        std::string ret("[");
+        auto end=val.end(),preend=--end;
+        end++;
+        for(auto it=val.begin();it!=end;it++){
+            if(it==preend){
+                ret+=std::format("{}",*it);
+                break;
+            }
+            ret+=std::format("{}, ",*it);
+        }
+        ret+=']';
+        return ret;
+    }
+};
+
+template<class T>
+class BasicCast<std::unordered_set<T>>{
+public:
+    std::unordered_set<T> operator()(const std::string& str){
+        YAML::Node node=YAML::Load(str);
+        std::unordered_set<T> unst;
+        int n=node.size();
+        for(int i=0;i<n;i++){
+            unst.emplace(node[i].as<T>());
+        }
+        return unst;
+    }
+    std::string operator()(const std::unordered_set<T>& val){
+        std::string ret("[");
+        auto end=val.end();
+        int n=val.size(),cnt=1;
+        for(auto it=val.begin();it!=end;it++,cnt++){
+            if(cnt==n){
+                ret+=std::format("{}",*it);
+                break;
+            }
+            ret+=std::format("{}, ",*it);
+        }
+        ret+=']';
+        return ret;
+    }
+};
+
+template<class T>
+class BasicCast<std::map<std::string,T>>{
+public:
+    std::map<std::string,T> operator()(const std::string& str){
+        YAML::Node node=YAML::Load(str);
+        std::map<std::string,T> mp;
+        for(const auto& i:node){
+            mp.try_emplace(i.first.Scalar(),i.second.as<T>());
+        }
+        return mp;
+    }
+    std::string operator()(const std::map<std::string,T>& val){
+        std::string ret;
+        auto end=val.end(),preend=--end;
+        end++;
+        for(auto it=val.begin();it!=end;it++){
+            ret+=it->first;
+            ret+=": ";
+            ret+=std::format("{}",it->second);
+            if(it!=preend){
+                ret+='\n';
+            }
+        }
+        return ret;
+    }
+};
+
+template<class T>
+class BasicCast<std::unordered_map<std::string,T>>{
+public:
+    std::unordered_map<std::string,T> operator()(const std::string& str){
+        YAML::Node node=YAML::Load(str);
+        std::unordered_map<std::string,T> unmp;
+        for(const auto& i:node){
+            unmp.try_emplace(i.first.Scalar(),i.second.as<T>());
+        }
+        return unmp;
+    }
+    std::string operator()(const std::unordered_map<std::string,T>& val){
+        std::string ret;
+        auto end=val.end();
+        int n=val.size(),cnt=1;
+        for(auto it=val.begin();it!=end;it++,cnt++){
+            ret+=it->first;
+            ret+=": ";
+            ret+=std::format("{}",it->second);
+            if(cnt!=n){
+                ret+='\n';
+            }
+        }
         return ret;
     }
 };
