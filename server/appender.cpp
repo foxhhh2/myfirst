@@ -4,23 +4,20 @@
 namespace server{
 
 //================= stdout ======================
-StdoutAppender::StdoutAppender(LogLevel level):LogAppender(){
-    m_level=level;
-}
+StdoutAppender::StdoutAppender(LogLevel level):LogAppender(level){}
 
 void StdoutAppender::logline(const std::string& line){
     std::lock_guard<std::mutex> lock(mtx);
-    std::cout<<line;
+    fprintf(stdout,"%s",line.c_str());
 }
 
 void StdoutAppender::flush(){
     std::lock_guard<std::mutex> lock(mtx);
-    std::cout.flush();
+    fflush(stdout);
 }
 
 //================== file ===========================
-FileAppender::FileAppender(std::string file,LogLevel level):LogAppender(),m_file(std::move(file)){
-    m_level=level;
+FileAppender::FileAppender(std::string file,LogLevel level):LogAppender(level),m_file(std::move(file)){
     m_of.open(m_file,std::ios::app|std::ios::out);
     if(!m_of.is_open()){
         std::cerr<<"[log] FileAppender: open "<<m_file<<" failed\n";

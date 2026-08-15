@@ -1,9 +1,17 @@
 #pragma once
 
 #include <iostream>
-#include <concepts>
 #include <charconv>
+#include <vector>
+#include <set>
+#include <unordered_map>
+#include <unordered_set>
+#include <list>
 #include <map>
+#include <format>
+#include <algorithm>
+#include <cctype>
+#include <yaml-cpp/yaml.h>
 #include "log.h"
 
 namespace server{
@@ -14,8 +22,12 @@ protected:
     std::string m_description;
 
 public:
-    typedef std::shared_ptr<ConfigVarBase> ptr;
-    ConfigVarBase(const std::string& name,const std::string& description):m_name(name),m_description(description){}
+    ConfigVarBase(const std::string& name,const std::string& description):m_description(description){
+        m_name.resize(name.size());
+        std::transform(name.begin(),name.end(),m_name.begin(),[](unsigned char c){
+            return static_cast<unsigned char>(std::tolower(c));
+        });
+    }
     virtual ~ConfigVarBase()=default;
 
     const std::string& getName(){
@@ -30,22 +42,92 @@ public:
     virtual bool fromstring(const std::string& val)=0;
 };
 
-template<class T> requires std::integral<T>
+template<class T>
+class BasicCast{
+public:
+    T operator()(const std::string& str){
+        return static_cast<T>(std::stoul(str));
+    }
+    std::string operator()(const T& val){
+        return std::format("{}",val);
+    }
+};
+
+template<class T>
+class BasicCast<std::vector<T>>{
+public:
+    std::vector<T> operator()(const std::string& str){
+        YAML::Node node=YAML::Load(str);
+        std::vector<T> vec;
+        int n=node.size();
+        for(int i=0;i<n;i++){
+            vec.push_back(node[i].as<T>());
+        }
+        return vec;
+    }
+    std::string operator()(const std::vector<T>& val){
+        std::string ret("[");
+        int n=val.size();
+        for(int i=0;i<n;i++){
+            if(i==n-1){
+                ret+=std::format("{}",val[i]);
+                break;
+            }
+            ret+=std::format("{},",val[i]);
+        }
+        ret+="]";
+        return ret;
+    }
+};
+
+template<class T>
+class BasicCast<std::list<T>>{
+public:
+    std::list<T> operator()(const std::string& str){
+        YAML::Node node=YAML::Load(str);
+        std::list<T> ls;
+        int n=node.size();
+        for(int i=0;i<n;i++){
+            ls.push_back(node[i].as<T>());
+        }
+        return ls;
+    }
+    std::string operator()(const std::list<T>& val){
+        std::string ret("[");
+        int n=val.size();
+        auto end=val.end(),preend=--end;
+        end++;
+        for(auto it=val.begin();it!=end;it++){
+            if(it==preend){
+                ret+=std::format("{}",*it);
+                break;
+            }
+            ret+=std::format("{},",*it);
+        }
+        ret+="]";
+        return ret;
+    }
+};
+
+//T operator()(const std::string&)
+//std::string operator()(const T&)
+template<class T,class CASTER=BasicCast<T>>
 class ConfigVar:public ConfigVarBase{
 private:
     T m_val;
 
 public:
-    typedef std::shared_ptr<ConfigVar> ptr;
     ConfigVar(const std::string& name,const T& defalut_val,const std::string& description=""):ConfigVarBase(name,description),m_val(defalut_val){}
 
     std::string tostring()override{
-        return std::to_string(m_val);
+        //return std::format("{}",m_val);
+        return CASTER()(m_val);
     }
 
     bool fromstring(const std::string& val)override{
         try{
-            m_val=static_cast<T>(std::stol(val));
+            //m_val=static_cast<T>(std::stoul(val));
+            m_val=CASTER()(val);
         }
         catch(const std::out_of_range& e){
             std::cerr<<"数字越界"<<std::endl;
@@ -69,34 +151,38 @@ public:
 
 class Config{
 private:
-    static std::map<std::string,ConfigVarBase::ptr> m_datas;
 
 public:
     template<class T>
-    static typename ConfigVar<T>::ptr Lookup(const std::string& name,const T& defalut_val,const std::string& description=""){
+    static std::shared_ptr<ConfigVar<T>> Lookup(const std::string& name,const T& defalut_val,const std::string& description=""){
         auto temp=Lookup<T>(name);
         if(temp!=nullptr){
-            LOG_FMT_INFO(LOG_ROOT,"Lookup name=%s exists",name);
+            LOG_FMT_INFO(LOGGER_ROOT,"Lookup name=%s exists",name);
             return temp;
         }
-        if(name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ._0123456789")!=std::string::npos){
-            LOG_FMT_ERROR(LOG_ROOT,"Lookup name invalid %s",name);
+        if(name.find_first_not_of("abcdefghijklmnopqrstuvwxyz._0123456789")!=std::string::npos){
+            LOG_FMT_ERROR(LOGGER_ROOT,"Lookup name invalid %s",name);
             throw std::invalid_argument(name.c_str());
         }
 
-        typename ConfigVar<T>::ptr v=std::make_shared<ConfigVar<T>>(name,defalut_val,description);
-        m_datas[name]=v;
+        std::shared_ptr<ConfigVar<T>> v=std::make_shared<ConfigVar<T>>(name,defalut_val,description);
+        GetMap()[name]=v;
         return v;
     }
 
     template<class T>
-    static typename ConfigVar<T>::ptr Lookup(const std::string& name){
-        auto it=m_datas.find(name);
-        if(it==m_datas.end()){
+    static std::shared_ptr<ConfigVar<T>> Lookup(const std::string& name){
+        auto it=GetMap().find(name);
+        if(it==GetMap().end()){
             return nullptr;
         }
         return std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
     }
+
+    static void LoadYaml(const YAML::Node& root);
+    static std::shared_ptr<ConfigVarBase> LookupBase(const std::string& name);
+
+    static std::map<std::string,std::shared_ptr<ConfigVarBase>>& GetMap();
 };
 
 }   //namespce server

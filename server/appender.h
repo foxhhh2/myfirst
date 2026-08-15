@@ -13,7 +13,7 @@ protected:
     LogLevel m_level;
     std::mutex mtx;
     std::shared_ptr<Formatter> m_formatter;
-    LogAppender():m_formatter(std::make_shared<Formatter>()){}
+    LogAppender(LogLevel level):m_formatter(std::make_shared<Formatter>()),m_level(level){}
 
 public:
     virtual ~LogAppender()=default;
