@@ -177,17 +177,19 @@ public:
         return mp;
     }
     std::string operator()(const std::map<std::string,T>& val){
-        std::string ret;
+        std::string ret("{");
         auto end=val.end(),preend=--end;
         end++;
         for(auto it=val.begin();it!=end;it++){
             ret+=it->first;
             ret+=": ";
-            ret+=std::format("{}",it->second);
-            if(it!=preend){
-                ret+='\n';
+            if(it==preend){
+                ret+=std::format("{}",it->second);
+                break;
             }
+            ret+=std::format("{}, ",it->second);
         }
+        ret+='}';
         return ret;
     }
 };
@@ -204,17 +206,19 @@ public:
         return unmp;
     }
     std::string operator()(const std::unordered_map<std::string,T>& val){
-        std::string ret;
+        std::string ret("{");
         auto end=val.end();
         int n=val.size(),cnt=1;
         for(auto it=val.begin();it!=end;it++,cnt++){
             ret+=it->first;
             ret+=": ";
-            ret+=std::format("{}",it->second);
-            if(cnt!=n){
-                ret+='\n';
+            if(cnt==n){
+                ret+=std::format("{}",it->second);
+                break;
             }
+            ret+=std::format("{}, ",it->second);
         }
+        ret+='}';
         return ret;
     }
 };
