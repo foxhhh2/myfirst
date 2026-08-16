@@ -68,7 +68,17 @@ public:
         }
     }
     std::string operator()(const T& val){
-        return std::format("{}",val);
+        try{
+            return std::format("{}",val);
+        }
+        catch(const std::format_error& e){
+            LOG_ERROR(LOGGER_ROOT)<<"格式错误: "<<e.what();
+            return {};
+        }
+        catch(const std::bad_alloc& e){
+            LOG_FATAL(LOGGER_ROOT)<<"内存分配: "<<e.what();
+            exit(1);
+        }
     }
 };
 
@@ -300,12 +310,12 @@ class Config{
 private:
 
 public:
-    template<class T>
-    static std::shared_ptr<ConfigVar<T>> Lookup(const std::string& name,const T& defalut_val,const std::string& description=""){
+    template<class T,class CASTER=BasicCast<T>>
+    static std::shared_ptr<ConfigVar<T,CASTER>> Lookup(const std::string& name,const T& defalut_val,const std::string& description=""){
         auto mp=GetMap();
         auto it=mp.find(name);
         if(it!=mp.end()){
-            auto temp=std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
+            auto temp=std::dynamic_pointer_cast<ConfigVar<T,CASTER>>(it->second);
             if(temp){
                 LOG_FMT_INFO(LOGGER_ROOT,"Lookup name=%s exists",name.c_str());
                 return temp;
@@ -320,19 +330,19 @@ public:
             throw std::invalid_argument(name.c_str());
         }
 
-        std::shared_ptr<ConfigVar<T>> v=std::make_shared<ConfigVar<T>>(name,defalut_val,description);
+        std::shared_ptr<ConfigVar<T,CASTER>> v=std::make_shared<ConfigVar<T,CASTER>>(name,defalut_val,description);
         GetMap()[name]=v;
         return v;
     }
 
-    template<class T>
-    static std::shared_ptr<ConfigVar<T>> Lookup(const std::string& name){
+    template<class T,class CASTER=BasicCast<T>>
+    static std::shared_ptr<ConfigVar<T,CASTER>> Lookup(const std::string& name){
         auto mp=GetMap();
         auto it=mp.find(name);
         if(it==mp.end()){
             return nullptr;
         }
-        return std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
+        return std::dynamic_pointer_cast<ConfigVar<T,CASTER>>(it->second);
     }
 
     static void LoadYaml(const YAML::Node& root);
