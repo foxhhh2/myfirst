@@ -17,6 +17,15 @@
 
 namespace server{
 
+inline std::string NodetoStr(YAML::Node node){
+    if(node.IsScalar()){
+        return node.Scalar();
+    }
+    YAML::Emitter out;
+    out<<node;
+    return out.c_str();
+}
+
 class ConfigVarBase{
 protected:
     std::string m_name;
@@ -98,9 +107,8 @@ public:
     std::vector<T> operator()(const std::string& str){
         YAML::Node node=YAML::Load(str);
         std::vector<T> vec;
-        int n=node.size();
-        for(int i=0;i<n;i++){
-            vec.push_back(node[i].as<T>());
+        for(const auto& i:node){
+            vec.push_back(BasicCast<T>()(NodetoStr(i)));
         }
         return vec;
     }
@@ -108,11 +116,10 @@ public:
         std::string ret("[");
         int n=val.size();
         for(int i=0;i<n;i++){
-            if(i==n-1){
-                ret+=std::format("{}",val[i]);
-                break;
+            ret+=BasicCast<T>()(val[i]);
+            if(i!=n-1){
+                ret+=", ";
             }
-            ret+=std::format("{}, ",val[i]);
         }
         ret+=']';
         return ret;
@@ -125,9 +132,8 @@ public:
     std::list<T> operator()(const std::string& str){
         YAML::Node node=YAML::Load(str);
         std::list<T> ls;
-        int n=node.size();
-        for(int i=0;i<n;i++){
-            ls.push_back(node[i].as<T>());
+        for(const auto& i:node){
+            ls.push_back(BasicCast<T>()(NodetoStr(i)));
         }
         return ls;
     }
@@ -137,11 +143,10 @@ public:
         auto end=val.end(),preend=--end;
         end++;
         for(auto it=val.begin();it!=end;it++){
-            if(it==preend){
-                ret+=std::format("{}",*it);
-                break;
+            ret+=BasicCast<T>()(*it);
+            if(it!=preend){
+                ret+=", ";
             }
-            ret+=std::format("{}, ",*it);
         }
         ret+=']';
         return ret;
@@ -154,9 +159,8 @@ public:
     std::set<T> operator()(const std::string& str){
         YAML::Node node=YAML::Load(str);
         std::set<T> st;
-        int n=node.size();
-        for(int i=0;i<n;i++){
-            st.emplace(node[i].as<T>());
+        for(const auto& i:node){
+            st.emplace(BasicCast<T>()(NodetoStr(i)));
         }
         return st;
     }
@@ -165,11 +169,10 @@ public:
         auto end=val.end(),preend=--end;
         end++;
         for(auto it=val.begin();it!=end;it++){
-            if(it==preend){
-                ret+=std::format("{}",*it);
-                break;
+            ret+=BasicCast<T>()(*it);
+            if(it!=preend){
+                ret+=", ";
             }
-            ret+=std::format("{}, ",*it);
         }
         ret+=']';
         return ret;
@@ -182,9 +185,8 @@ public:
     std::unordered_set<T> operator()(const std::string& str){
         YAML::Node node=YAML::Load(str);
         std::unordered_set<T> unst;
-        int n=node.size();
-        for(int i=0;i<n;i++){
-            unst.emplace(node[i].as<T>());
+        for(const auto& i:node){
+            unst.emplace(BasicCast<T>()(NodetoStr(i)));
         }
         return unst;
     }
@@ -193,11 +195,10 @@ public:
         auto end=val.end();
         int n=val.size(),cnt=1;
         for(auto it=val.begin();it!=end;it++,cnt++){
-            if(cnt==n){
-                ret+=std::format("{}",*it);
-                break;
+            ret+=BasicCast<T>()(*it);
+            if(cnt!=n){
+                ret+=", ";
             }
-            ret+=std::format("{}, ",*it);
         }
         ret+=']';
         return ret;
@@ -211,7 +212,7 @@ public:
         YAML::Node node=YAML::Load(str);
         std::map<std::string,T> mp;
         for(const auto& i:node){
-            mp.try_emplace(i.first.Scalar(),i.second.as<T>());
+            mp.try_emplace(i.first.Scalar(),BasicCast<T>()(NodetoStr(i.second)));
         }
         return mp;
     }
@@ -222,11 +223,10 @@ public:
         for(auto it=val.begin();it!=end;it++){
             ret+=it->first;
             ret+=": ";
-            if(it==preend){
-                ret+=std::format("{}",it->second);
-                break;
+            ret+=BasicCast<T>()(it->second);
+            if(it!=preend){
+                ret+=", ";
             }
-            ret+=std::format("{}, ",it->second);
         }
         ret+='}';
         return ret;
@@ -240,7 +240,7 @@ public:
         YAML::Node node=YAML::Load(str);
         std::unordered_map<std::string,T> unmp;
         for(const auto& i:node){
-            unmp.try_emplace(i.first.Scalar(),i.second.as<T>());
+            unmp.try_emplace(i.first.Scalar(),BasicCast<T>()(NodetoStr(i.second)));
         }
         return unmp;
     }
@@ -251,11 +251,10 @@ public:
         for(auto it=val.begin();it!=end;it++,cnt++){
             ret+=it->first;
             ret+=": ";
-            if(cnt==n){
-                ret+=std::format("{}",it->second);
-                break;
+            ret+=BasicCast<T>()(it->second);
+            if(cnt!=n){
+                ret+=", ";
             }
-            ret+=std::format("{}, ",it->second);
         }
         ret+='}';
         return ret;
@@ -264,7 +263,7 @@ public:
 
 //T operator()(const std::string&)
 //std::string operator()(const T&)
-template<class T,class CASTER=BasicCast<T>>
+template<class T>
 class ConfigVar:public ConfigVarBase{
 private:
     T m_val;
@@ -274,13 +273,13 @@ public:
 
     std::string tostring()override{
         //return std::format("{}",m_val);
-        return CASTER()(m_val);
+        return BasicCast<T>()(m_val);
     }
 
     bool fromstring(const std::string& val)override{
         try{
             //m_val=static_cast<T>(std::stoul(val));
-            m_val=CASTER()(val);
+            m_val=BasicCast<T>()(val);
         }
         catch(const std::out_of_range& e){
             LOG_ERROR(LOGGER_ROOT)<<"数字越界: "<<e.what();
@@ -310,12 +309,12 @@ class Config{
 private:
 
 public:
-    template<class T,class CASTER=BasicCast<T>>
-    static std::shared_ptr<ConfigVar<T,CASTER>> Lookup(const std::string& name,const T& defalut_val,const std::string& description=""){
+    template<class T>
+    static std::shared_ptr<ConfigVar<T>> Lookup(const std::string& name,const T& defalut_val,const std::string& description=""){
         auto mp=GetMap();
         auto it=mp.find(name);
         if(it!=mp.end()){
-            auto temp=std::dynamic_pointer_cast<ConfigVar<T,CASTER>>(it->second);
+            auto temp=std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
             if(temp){
                 LOG_FMT_INFO(LOGGER_ROOT,"Lookup name=%s exists",name.c_str());
                 return temp;
@@ -330,19 +329,19 @@ public:
             throw std::invalid_argument(name.c_str());
         }
 
-        std::shared_ptr<ConfigVar<T,CASTER>> v=std::make_shared<ConfigVar<T,CASTER>>(name,defalut_val,description);
+        std::shared_ptr<ConfigVar<T>> v=std::make_shared<ConfigVar<T>>(name,defalut_val,description);
         GetMap()[name]=v;
         return v;
     }
 
-    template<class T,class CASTER=BasicCast<T>>
-    static std::shared_ptr<ConfigVar<T,CASTER>> Lookup(const std::string& name){
+    template<class T>
+    static std::shared_ptr<ConfigVar<T>> Lookup(const std::string& name){
         auto mp=GetMap();
         auto it=mp.find(name);
         if(it==mp.end()){
             return nullptr;
         }
-        return std::dynamic_pointer_cast<ConfigVar<T,CASTER>>(it->second);
+        return std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
     }
 
     static void LoadYaml(const YAML::Node& root);
