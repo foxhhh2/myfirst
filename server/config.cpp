@@ -48,8 +48,9 @@ void Config::LoadYaml(const YAML::Node& root){
 }
 
 std::shared_ptr<ConfigVarBase> Config::LookupBase(const std::string& name){
-    auto it=GetMap().find(name);
-    return it==GetMap().end() ? nullptr:it->second;
+    auto mp=GetMap();
+    auto it=mp.find(name);
+    return it==mp.end() ? nullptr:it->second;
 }
 
 std::map<std::string,std::shared_ptr<ConfigVarBase>>& Config::GetMap(){

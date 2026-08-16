@@ -10,6 +10,7 @@
 #include <map>
 #include <format>
 #include <algorithm>
+#include <type_traits>
 #include <cctype>
 #include <yaml-cpp/yaml.h>
 #include "log.h"
@@ -40,16 +41,44 @@ public:
 
     virtual std::string tostring()=0;
     virtual bool fromstring(const std::string& val)=0;
+    virtual std::string TypeName()const=0;
 };
 
 template<class T>
 class BasicCast{
 public:
     T operator()(const std::string& str){
-        return static_cast<T>(std::stoul(str));
+        if constexpr(std::is_arithmetic_v<T>){
+            T val;
+            std::from_chars_result res=std::from_chars(str.data(),str.data()+str.size(),val);
+            if(res.ptr!=str.data()+str.size()){
+                throw std::invalid_argument("不是合法的数字字符串");
+            }
+            else{
+                if(res.ec==std::errc::result_out_of_range){
+                    throw std::range_error("数字太大了");
+                }
+                else{
+                    return val;
+                }
+            }
+        }
+        else{
+            throw std::invalid_argument("BasicCast 未定义的类型");
+        }
     }
     std::string operator()(const T& val){
         return std::format("{}",val);
+    }
+};
+
+// std::string 特化:两个方向都是 string->string,恒等映射,单函数即可,
+// 避免与主模板里两个重载退化成同一签名而冲突。
+template<>
+class BasicCast<std::string>{
+public:
+    std::string operator()(const std::string& str){
+        return str;
     }
 };
 
@@ -244,11 +273,11 @@ public:
             m_val=CASTER()(val);
         }
         catch(const std::out_of_range& e){
-            std::cerr<<"数字越界"<<std::endl;
+            LOG_ERROR(LOGGER_ROOT)<<"数字越界: "<<e.what();
             return false;
         }
         catch(const std::invalid_argument& e){
-            std::cerr<<"无效数字"<<std::endl;
+            LOG_ERROR(LOGGER_ROOT)<<e.what();
             return false;
         }
         return true;
@@ -261,6 +290,10 @@ public:
     void setValue(const T& val){
         m_val=val;
     }
+
+    std::string TypeName()const override{
+        return typeid(T).name();
+    }
 };
 
 class Config{
@@ -269,10 +302,18 @@ private:
 public:
     template<class T>
     static std::shared_ptr<ConfigVar<T>> Lookup(const std::string& name,const T& defalut_val,const std::string& description=""){
-        auto temp=Lookup<T>(name);
-        if(temp!=nullptr){
-            LOG_FMT_INFO(LOGGER_ROOT,"Lookup name=%s exists",name);
-            return temp;
+        auto mp=GetMap();
+        auto it=mp.find(name);
+        if(it!=mp.end()){
+            auto temp=std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
+            if(temp){
+                LOG_FMT_INFO(LOGGER_ROOT,"Lookup name=%s exists",name.c_str());
+                return temp;
+            }
+            else{
+                LOG_FMT_ERROR(LOGGER_ROOT,"Lookup name=%s exists but type not %s, real type=%s",name.c_str(),typeid(T).name(),it->second->TypeName().c_str());
+                return nullptr;
+            }
         }
         if(name.find_first_not_of("abcdefghijklmnopqrstuvwxyz._0123456789")!=std::string::npos){
             LOG_FMT_ERROR(LOGGER_ROOT,"Lookup name invalid %s",name);
@@ -286,8 +327,9 @@ public:
 
     template<class T>
     static std::shared_ptr<ConfigVar<T>> Lookup(const std::string& name){
-        auto it=GetMap().find(name);
-        if(it==GetMap().end()){
+        auto mp=GetMap();
+        auto it=mp.find(name);
+        if(it==mp.end()){
             return nullptr;
         }
         return std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
