@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include <charconv>
+#include <functional>
 #include <vector>
 #include <set>
 #include <unordered_map>
@@ -265,8 +266,13 @@ public:
 //std::string operator()(const T&)
 template<class T>
 class ConfigVar:public ConfigVarBase{
+public:
+    using on_change_cb=std::function<void(const T& old_val,const T& new_val)>;
+
 private:
     T m_val;
+    //变更回调函数
+    std::unordered_map<uint64_t,on_change_cb> m_cbs;
 
 public:
     ConfigVar(const std::string& name,const T& defalut_val,const std::string& description=""):ConfigVarBase(name,description),m_val(defalut_val){}
@@ -279,7 +285,7 @@ public:
     bool fromstring(const std::string& val)override{
         try{
             //m_val=static_cast<T>(std::stoul(val));
-            m_val=BasicCast<T>()(val);
+            setValue(BasicCast<T>()(val));
         }
         catch(const std::out_of_range& e){
             LOG_ERROR(LOGGER_ROOT)<<"数字越界: "<<e.what();
@@ -297,11 +303,37 @@ public:
     }
 
     void setValue(const T& val){
+        if(val==m_val){
+            return;
+        }
+        for(auto& i:m_cbs){
+            i.second(m_val,val);
+        }
         m_val=val;
     }
 
     std::string TypeName()const override{
         return typeid(T).name();
+    }
+
+    void addListener(uint64_t id,on_change_cb cb){
+        m_cbs[id]=cb;
+    }
+
+    void delListener(uint64_t id){
+        m_cbs.erase(id);
+    }
+
+    void clearListener(){
+        m_cbs.clear();
+    }
+
+    on_change_cb getListener(uint64_t id){
+        auto it=m_cbs.find(id);
+        if(it!=m_cbs.end()){
+            return *it;
+        }
+        return nullptr;
     }
 };
 

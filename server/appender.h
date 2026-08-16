@@ -8,6 +8,8 @@
 
 namespace server{
 
+inline const char* DEFALUT_PATH="/home/fox/code/server/server.log";
+
 class LogAppender{
 protected:
     LogLevel m_level;
@@ -48,13 +50,14 @@ private:
     bool auto_flush=false;
 
 public:
-    FileAppender(std::string file,LogLevel level=LogLevel::INFO);
+    FileAppender(LogLevel level=LogLevel::INFO,std::string file=DEFALUT_PATH);
     ~FileAppender();
 
     void logline(const std::string& line)override;
     void flush()override;
     void autoflush();
     void closeAuto();
+    bool reopen();
 };
     
 } // namespace server
