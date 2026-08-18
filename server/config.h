@@ -18,15 +18,6 @@
 
 namespace server{
 
-inline std::string NodetoStr(YAML::Node node){
-    if(node.IsScalar()){
-        return node.Scalar();
-    }
-    YAML::Emitter out;
-    out<<node;
-    return out.c_str();
-}
-
 class ConfigVarBase{
 protected:
     std::string m_name;
@@ -50,215 +41,173 @@ public:
     }
 
     virtual std::string tostring()=0;
-    virtual bool fromstring(const std::string& val)=0;
+    virtual bool fromstring(const YAML::Node& val)=0;
     virtual std::string TypeName()const=0;
 };
 
 template<class T>
 class BasicCast{
 public:
-    T operator()(const std::string& str){
-        if constexpr(std::is_arithmetic_v<T>){
-            T val;
-            std::from_chars_result res=std::from_chars(str.data(),str.data()+str.size(),val);
-            if(res.ptr!=str.data()+str.size()){
-                throw std::invalid_argument("不是合法的数字字符串");
-            }
-            else{
-                if(res.ec==std::errc::result_out_of_range){
-                    throw std::range_error("数字太大了");
-                }
-                else{
-                    return val;
+    T operator()(const YAML::Node& node){
+        if(node.IsMap()){
+            for(const auto& i:node){
+                if(i.second.IsScalar()){
+                    return i.second.as<T>();
                 }
             }
         }
         else{
-            throw std::invalid_argument("BasicCast 未定义的类型");
+            throw YAML::TypedBadConversion<T>(node.Mark());
         }
     }
-    std::string operator()(const T& val){
-        try{
-            return std::format("{}",val);
-        }
-        catch(const std::format_error& e){
-            LOG_ERROR(LOGGER_ROOT)<<"格式错误: "<<e.what();
-            return {};
-        }
-        catch(const std::bad_alloc& e){
-            LOG_FATAL(LOGGER_ROOT)<<"内存分配: "<<e.what();
-            exit(1);
-        }
-    }
-};
-
-// std::string 特化:两个方向都是 string->string,恒等映射,单函数即可,
-// 避免与主模板里两个重载退化成同一签名而冲突。
-template<>
-class BasicCast<std::string>{
-public:
-    std::string operator()(const std::string& str){
-        return str;
+    YAML::Node operator()(const T& val){
+        YAML::Node node;
+        node=val;
+        return node;
     }
 };
 
 template<class T>
 class BasicCast<std::vector<T>>{
 public:
-    std::vector<T> operator()(const std::string& str){
-        YAML::Node node=YAML::Load(str);
-        std::vector<T> vec;
-        for(const auto& i:node){
-            vec.push_back(BasicCast<T>()(NodetoStr(i)));
-        }
-        return vec;
-    }
-    std::string operator()(const std::vector<T>& val){
-        std::string ret("[");
-        int n=val.size();
-        for(int i=0;i<n;i++){
-            ret+=BasicCast<T>()(val[i]);
-            if(i!=n-1){
-                ret+=", ";
+    std::vector<T> operator()(const YAML::Node& node){
+        if(node.IsSequence()){
+            std::vector<T> vec;
+            for(const auto& i:node){
+                vec.push_back(BasicCast<T>()(i));
             }
+            return vec;
         }
-        ret+=']';
-        return ret;
+        else{
+            throw YAML::TypedBadConversion<std::vector<T>>(node.Mark());
+        }
+    }
+    YAML::Node operator()(const std::vector<T>& val){
+        YAML::Node node(YAML::NodeType::Sequence);
+        for(auto& i:val){
+            node.push_back(BasicCast<T>()(i));
+        }
+        return node;
     }
 };
 
 template<class T>
 class BasicCast<std::list<T>>{
 public:
-    std::list<T> operator()(const std::string& str){
-        YAML::Node node=YAML::Load(str);
-        std::list<T> ls;
-        for(const auto& i:node){
-            ls.push_back(BasicCast<T>()(NodetoStr(i)));
-        }
-        return ls;
-    }
-    std::string operator()(const std::list<T>& val){
-        std::string ret("[");
-        int n=val.size();
-        auto end=val.end(),preend=--end;
-        end++;
-        for(auto it=val.begin();it!=end;it++){
-            ret+=BasicCast<T>()(*it);
-            if(it!=preend){
-                ret+=", ";
+    std::list<T> operator()(const YAML::Node& node){
+        if(node.IsSequence()){
+            std::list<T> ls;
+            for(const auto& i:node){
+                ls.push_back(BasicCast<T>()(i));
             }
+            return ls;
         }
-        ret+=']';
-        return ret;
+        else{
+            throw YAML::TypedBadConversion<std::list<T>>(node.Mark());
+        }
+    }
+    YAML::Node operator()(const std::list<T>& val){
+        YAML::Node node(YAML::NodeType::Sequence);
+        for(auto& i:val){
+            node.push_back(BasicCast<T>()(i));
+        }
+        return node;
     }
 };
 
 template<class T>
 class BasicCast<std::set<T>>{
 public:
-    std::set<T> operator()(const std::string& str){
-        YAML::Node node=YAML::Load(str);
-        std::set<T> st;
-        for(const auto& i:node){
-            st.emplace(BasicCast<T>()(NodetoStr(i)));
-        }
-        return st;
-    }
-    std::string operator()(const std::set<T>& val){
-        std::string ret("[");
-        auto end=val.end(),preend=--end;
-        end++;
-        for(auto it=val.begin();it!=end;it++){
-            ret+=BasicCast<T>()(*it);
-            if(it!=preend){
-                ret+=", ";
+    std::set<T> operator()(const YAML::Node& node){
+        if(node.IsSequence()){
+            std::set<T> st;
+            for(const auto& i:node){
+                st.emplace(BasicCast<T>()(i));
             }
+            return st;
         }
-        ret+=']';
-        return ret;
+        else{
+            throw YAML::TypedBadConversion<std::set<T>>(node.Mark());
+        }
+    }
+    YAML::Node operator()(const std::set<T>& val){
+        YAML::Node node;
+        for(auto& i:val){
+            node.push_back(BasicCast<T>()(i));
+        }
+        return node;
     }
 };
 
 template<class T>
 class BasicCast<std::unordered_set<T>>{
 public:
-    std::unordered_set<T> operator()(const std::string& str){
-        YAML::Node node=YAML::Load(str);
-        std::unordered_set<T> unst;
-        for(const auto& i:node){
-            unst.emplace(BasicCast<T>()(NodetoStr(i)));
-        }
-        return unst;
-    }
-    std::string operator()(const std::unordered_set<T>& val){
-        std::string ret("[");
-        auto end=val.end();
-        int n=val.size(),cnt=1;
-        for(auto it=val.begin();it!=end;it++,cnt++){
-            ret+=BasicCast<T>()(*it);
-            if(cnt!=n){
-                ret+=", ";
+    std::unordered_set<T> operator()(const YAML::Node& node){
+        if(node.IsSequence()){
+            std::unordered_set<T> unst;
+            for(const auto& i:node){
+                unst.emplace(BasicCast<T>()(i));
             }
+            return unst;
         }
-        ret+=']';
-        return ret;
+        else{
+            throw YAML::TypedBadConversion<std::unordered_set<T>>(node.Mark());
+        }
+    }
+    YAML::Node operator()(const std::unordered_set<T>& val){
+        YAML::Node node(YAML::NodeType::Sequence);
+        for(auto& i:val){
+            node.push_back(BasicCast<T>()(i));
+        }
+        return node;
     }
 };
 
 template<class T>
 class BasicCast<std::map<std::string,T>>{
 public:
-    std::map<std::string,T> operator()(const std::string& str){
-        YAML::Node node=YAML::Load(str);
-        std::map<std::string,T> mp;
-        for(const auto& i:node){
-            mp.try_emplace(i.first.Scalar(),BasicCast<T>()(NodetoStr(i.second)));
-        }
-        return mp;
-    }
-    std::string operator()(const std::map<std::string,T>& val){
-        std::string ret("{");
-        auto end=val.end(),preend=--end;
-        end++;
-        for(auto it=val.begin();it!=end;it++){
-            ret+=it->first;
-            ret+=": ";
-            ret+=BasicCast<T>()(it->second);
-            if(it!=preend){
-                ret+=", ";
+    std::map<std::string,T> operator()(const YAML::Node& node){
+        if(node.IsMap()){
+            std::map<std::string,T> mp;
+            for(const auto& i:node){
+                mp.try_emplace(i.first.Scalar(),BasicCast<T>()(i.second));
             }
+            return mp;
         }
-        ret+='}';
-        return ret;
+        else{
+            throw YAML::TypedBadConversion<std::map<std::string,T>>(node.Mark());
+        }
+    }
+    YAML::Node operator()(const std::map<std::string,T>& val){
+        YAML::Node node(YAML::NodeType::Map);
+        for(auto& i:val){
+            node[i.first]=BasicCast<T>()(i.secoond);
+        }
+        return node;
     }
 };
 
 template<class T>
 class BasicCast<std::unordered_map<std::string,T>>{
 public:
-    std::unordered_map<std::string,T> operator()(const std::string& str){
-        YAML::Node node=YAML::Load(str);
-        std::unordered_map<std::string,T> unmp;
-        for(const auto& i:node){
-            unmp.try_emplace(i.first.Scalar(),BasicCast<T>()(NodetoStr(i.second)));
-        }
-        return unmp;
-    }
-    std::string operator()(const std::unordered_map<std::string,T>& val){
-        std::string ret("{");
-        auto end=val.end();
-        int n=val.size(),cnt=1;
-        for(auto it=val.begin();it!=end;it++,cnt++){
-            ret+=it->first;
-            ret+=": ";
-            ret+=BasicCast<T>()(it->second);
-            if(cnt!=n){
-                ret+=", ";
+    std::unordered_map<std::string,T> operator()(const YAML::Node& node){
+        if(node.IsMap()){
+            std::unordered_map<std::string,T> unmp;
+            for(const auto& i:node){
+                unmp.try_emplace(i.first.Scalar(),BasicCast<T>()(i.second));
             }
+            return unmp;
         }
-        ret+='}';
-        return ret;
+        else{
+            throw YAML::TypedBadConversion<std::unordered_map<std::string,T>>(node.Mark());
+        }
+    }
+    YAML::Node operator()(const std::unordered_map<std::string,T>& val){
+        YAML::Node node(YAML::NodeType::Map);
+        for(auto& i:val){
+            node[i.first]=BasicCast<T>()(i.secoond);
+        }
+        return node;
     }
 };
 
@@ -278,13 +227,16 @@ public:
     ConfigVar(const std::string& name,const T& defalut_val,const std::string& description=""):ConfigVarBase(name,description),m_val(defalut_val){}
 
     std::string tostring()override{
-        //return std::format("{}",m_val);
-        return BasicCast<T>()(m_val);
+        YAML::Node n=BasicCast<T>()(m_val);
+        YAML::Node node;
+        node[m_name]=n;
+        YAML::Emitter out;
+        out<<node;
+        return out.c_str();
     }
 
-    bool fromstring(const std::string& val)override{
+    bool fromstring(const YAML::Node& val)override{
         try{
-            //m_val=static_cast<T>(std::stoul(val));
             setValue(BasicCast<T>()(val));
         }
         catch(const std::out_of_range& e){

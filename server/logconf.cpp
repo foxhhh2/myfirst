@@ -2,8 +2,7 @@
 
 namespace server{
 
-LogDefine BasicCast<LogDefine>::operator()(const std::string& str){
-    const YAML::Node& node=YAML::Load(str);
+LogDefine BasicCast<LogDefine>::operator()(const YAML::Node& node){
     LogDefine lgd;
     lgd.log_name=node["name"].as<std::string>();
     if(node["level"]){
@@ -17,7 +16,7 @@ LogDefine BasicCast<LogDefine>::operator()(const std::string& str){
         std::string type=j["type"].as<std::string>();
         if(type=="FileAppender"){
             back.type=2;
-            back.file=j["path"] ? j["path"].as<std::string>():DEFALUT_PATH;
+            back.file=j["file"] ? j["file"].as<std::string>():DEFALUT_PATH;
         }
         else if(type=="StdoutAppender"){
             lgd.appenders.back().type=1;
@@ -35,29 +34,25 @@ LogDefine BasicCast<LogDefine>::operator()(const std::string& str){
     }
     return lgd;
 }
-std::string BasicCast<LogDefine>::operator()(const LogDefine& lgd){
-    std::string ret("{");
-    ((ret+="name: ")+=lgd.log_name)+=", ";
-    ((ret+="level: ")+=ToString(lgd.level))+=", appender: [";
-    auto end=lgd.appenders.end();
-    int n=lgd.appenders.size(),cnt=1;
-    for(auto it=lgd.appenders.begin();it!=end;it++,cnt++){
-        if(it->type==0){
-            continue;
+YAML::Node BasicCast<LogDefine>::operator()(const LogDefine& lgd){
+    YAML::Node node(YAML::NodeType::Map);
+    node["name"]=lgd.log_name;
+    node["map_name"]=lgd.map_name;
+    node["level"]=ToString(lgd.level);
+    for(auto& i:lgd.appenders){
+        YAML::Node n(YAML::NodeType::Map);
+        if(i.type==1){
+            n["type"]="StdoutAppender";
         }
-        (ret+="{type: ")+=it->type==1 ? "StdoutAppender, ":"FileAppender, ";
-        ((ret+="level: ")+=ToString(it->level))+=", ";
-        (ret+="format: ")+=it->format;
-        if(it->type==2){
-            (ret+=", path: ")+=it->file;
+        else if(i.type==2){
+            n["type"]="FileAppender";
+            n["file"]=i.file;
         }
-        ret+='}';
-        if(cnt!=n){
-            ret+=", ";
-        }
+        n["level"]=ToString(i.level);
+        n["format"]=i.format;
+        node["appender"].push_back(n);
     }
-    ret+="]}";
-    return ret;
+    return node;
 }
 
 LogIniter::LogIniter(){

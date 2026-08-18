@@ -56,8 +56,8 @@ namespace server{
 template<>
 class BasicCast<LogDefine>{
 public:
-    LogDefine operator()(const std::string& str);
-    std::string operator()(const LogDefine& lgd);
+    LogDefine operator()(const YAML::Node& str);
+    YAML::Node operator()(const LogDefine& lgd);
 };
 
 inline std::shared_ptr<ConfigVar<std::set<LogDefine>>> g_log_define=

@@ -35,14 +35,7 @@ void Config::LoadYaml(const YAML::Node& root){
 
         std::shared_ptr<ConfigVarBase> var=LookupBase(key);
         if(var){
-            if(i.second.IsScalar()){
-                var->fromstring(i.second.Scalar());
-            }
-            else{
-                YAML::Emitter out;
-                out<<i.second;
-                var->fromstring(out.c_str());
-            }
+            var->fromstring(i.second);
         }
     }
 }
