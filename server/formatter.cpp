@@ -6,11 +6,6 @@
 #include "formatter.h"
 
 namespace server{
-    
-Formatter::Formatter(const std::string& pattern):
-    m_pattern(pattern){
-    parse();
-}
 
 void Formatter::appendDate(Item& item,const LogEvent& event,std::ostream& out){
     if(item.msg.empty()){
@@ -68,6 +63,8 @@ std::string Formatter::format(const LogEvent& event){
 }
 
 void Formatter::parse(){
+    m_items.clear();
+    bool iserror=false;
     //str,format,type
     std::vector<std::tuple<std::string,std::string,int>> vec;
     std::string str;
@@ -115,6 +112,7 @@ void Formatter::parse(){
             else if(fmt_status==1){
                 std::cout<<"pattern parse error: "<<m_pattern<<" - "<<m_pattern.substr(i)<<std::endl;
                 vec.emplace_back("<<pattern error>>",fmt,0);
+                iserror=true;
             }
             else if(fmt_status==2){
                 vec.emplace_back(elstr,fmt,1);
@@ -159,10 +157,12 @@ void Formatter::parse(){
                 item.kind=Item::TEXT;
                 item.msg="<<error format: %"+first+">>";
                 m_items.push_back(item);
+                iserror=true;
             }
         }
         //std::cout<<first<<" - "<<second<<" - "<<third<<std::endl;
     }
+    m_isError=iserror;
 }
 
 } // namespace server

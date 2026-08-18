@@ -1,9 +1,12 @@
 #pragma once
 
+#include <iostream>
 #include <vector>
 #include "logevent.h"
 
 namespace server{
+
+#define DEFALUT_PATTERN "%d{%Y-%m-%d %H:%M:%S}%T%t%T%F%T[%p]%T[%c]%T%f:%l%T%m%n"
 
 class Formatter{
 private:
@@ -25,17 +28,29 @@ private:
         std::string msg;
     };
 
-    std::string m_pattern;
+    std::string m_pattern=DEFALUT_PATTERN;
     std::vector<Item> m_items;
+    bool m_isError=true;
 
-    void parse();
     void appendDate(Item& item,const LogEvent& event,std::ostream& out);
 
 public:
-    Formatter(const std::string& pattern="%d{%Y-%m-%d %H:%M:%S}%T%t%T%F%T[%p]%T[%c]%T%f:%l%T%m%n");
+    Formatter(const std::string& pattern):m_pattern(pattern){parse();}
+    Formatter(const std::string& pattern,int):m_pattern(pattern){}
+    Formatter(){parse();}
+    Formatter(int){}
     
-    const std::string& pattern(){return m_pattern;}
+    const std::string& getPattern()const{return m_pattern;}
+    void setPattern(const std::string& pattern){
+        m_pattern=pattern;
+        parse();
+        if(m_isError){
+            std::cerr<<"Formatter's pattern is error in "<<m_pattern<<std::endl;
+        }
+    }
     std::string format(const LogEvent& event);
+    const bool error()const{return m_isError;}
+    void parse();
 };
 
 } // namespace server

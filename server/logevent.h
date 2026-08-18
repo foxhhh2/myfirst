@@ -1,5 +1,6 @@
 #pragma once
 
+#include <iostream>
 #include <chrono>
 #include <stdint.h>
 #include <sys/syscall.h>

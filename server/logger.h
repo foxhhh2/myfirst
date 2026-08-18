@@ -14,12 +14,11 @@ class Logger{
 private:
     std::string m_log_name;
     LogLevel m_level;
+    std::shared_ptr<Logger> m_root;
     std::list<std::shared_ptr<LogAppender>> m_appenders;
 
 public:
-    Logger(const std::string& log_name,LogLevel level=LogLevel::DEBUG):m_log_name(log_name),m_level(level){
-        m_appenders.emplace_back(std::make_shared<StdoutAppender>());
-    }
+    Logger(const std::string& log_name,LogLevel level=LogLevel::DEBUG):m_log_name(log_name),m_level(level){}
 
     void addAppender(const std::shared_ptr<LogAppender> appender){
         m_appenders.push_back(appender);
@@ -45,7 +44,7 @@ public:
         m_log_name=name;
     }
 
-    void clear(){
+    void clearAppenders(){
         m_appenders.clear();
     }
 
@@ -57,11 +56,24 @@ public:
 
     void log(LogLevel level,const char* file,int line,const std::string& content){
         if(level<=m_level){
-            LogEvent event(file,level,line,m_log_name.c_str(),content);
-            for(auto& i:m_appenders){
-                i->log(event);
+            if(!m_appenders.empty()){
+                LogEvent event(file,level,line,m_log_name.c_str(),content);
+                for(auto& i:m_appenders){
+                    i->log(event);
+                }
+            }
+            else if(m_root){
+                m_root->log(level,file,line,content);
             }
         }
+    }
+
+    void setRoot(std::shared_ptr<Logger> root){
+        m_root=root;
+    }
+
+    void delRoot(){
+        m_root.reset();
     }
 };
 
@@ -82,6 +94,7 @@ public:
     Logger* GetLogger(const std::string& name);
     void enmap(const std::string& name,std::shared_ptr<Logger> logger);
     void enmap(const std::string& name,Logger* logger);
+    void demap(const std::string& name);
 };
 
-}
+}   //namespace server

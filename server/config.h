@@ -14,7 +14,7 @@
 #include <type_traits>
 #include <cctype>
 #include <yaml-cpp/yaml.h>
-#include "log.h"
+#include "logdefine.h"
 
 namespace server{
 
