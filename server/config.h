@@ -343,7 +343,7 @@ private:
 public:
     template<class T>
     static std::shared_ptr<ConfigVar<T>> Lookup(const std::string& name,const T& defalut_val,const std::string& description=""){
-        auto mp=GetMap();
+        auto& mp=GetMap();
         auto it=mp.find(name);
         if(it!=mp.end()){
             auto temp=std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
@@ -362,7 +362,7 @@ public:
         }
 
         std::shared_ptr<ConfigVar<T>> v=std::make_shared<ConfigVar<T>>(name,defalut_val,description);
-        GetMap()[name]=v;
+        mp[name]=v;
         return v;
     }
 
