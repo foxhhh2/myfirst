@@ -5,7 +5,7 @@
 #include<ctime>
 #include "formatter.h"
 
-namespace server{
+namespace fox{
 
 void Formatter::appendDate(Item& item,const LogEvent& event,std::ostream& out){
     if(item.msg.empty()){
@@ -165,4 +165,4 @@ void Formatter::parse(){
     m_isError=iserror;
 }
 
-} // namespace server
+} // namespace fox

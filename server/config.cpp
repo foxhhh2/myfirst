@@ -3,7 +3,7 @@
 #include <yaml-cpp/yaml.h>
 #include "config.h"
 
-namespace server{
+namespace fox{
 
 static void ListMember(const std::string& prefix,const YAML::Node& node,
                        std::list<std::pair<std::string,const YAML::Node>>& output){
@@ -13,7 +13,7 @@ static void ListMember(const std::string& prefix,const YAML::Node& node,
     }
     output.emplace_back(prefix,node);
     if(node.IsMap()){
-        for(auto& i:node){
+        for(const auto& i:node){
             std::string name=i.first.as<std::string>();
             ListMember(prefix.empty() ? name:prefix+"."+name,i.second,output);
         }
@@ -41,7 +41,7 @@ void Config::LoadYaml(const YAML::Node& root){
 }
 
 std::shared_ptr<ConfigVarBase> Config::LookupBase(const std::string& name){
-    auto mp=GetMap();
+    auto& mp=GetMap();
     auto it=mp.find(name);
     return it==mp.end() ? nullptr:it->second;
 }
@@ -51,4 +51,4 @@ std::map<std::string,std::shared_ptr<ConfigVarBase>>& Config::GetMap(){
     return m_datas;
 }
     
-} // namespace server
+} // namespace fox

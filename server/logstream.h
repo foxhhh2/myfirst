@@ -5,7 +5,7 @@
 #include <memory>
 #include <sstream>
 
-namespace server{
+namespace fox{
 
 class LogStream{
 private:
@@ -34,4 +34,4 @@ public:
     }
 };
     
-} // namespace server
+} // namespace fox

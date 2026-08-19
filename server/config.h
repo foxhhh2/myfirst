@@ -16,7 +16,7 @@
 #include <yaml-cpp/yaml.h>
 #include "logdefine.h"
 
-namespace server{
+namespace fox{
 
 class ConfigVarBase{
 protected:
@@ -320,7 +320,7 @@ public:
 
     template<class T>
     static std::shared_ptr<ConfigVar<T>> Lookup(const std::string& name){
-        auto mp=GetMap();
+        auto& mp=GetMap();
         auto it=mp.find(name);
         if(it==mp.end()){
             return nullptr;
@@ -334,4 +334,4 @@ public:
     static std::map<std::string,std::shared_ptr<ConfigVarBase>>& GetMap();
 };
 
-}   //namespce server
+}   //namespce fox

@@ -1,7 +1,7 @@
 #include <iostream>
 #include "appender.h"
 
-namespace server{
+namespace fox{
 
 //================= stdout ======================
 StdoutAppender::StdoutAppender(int):LogAppender(1){}
@@ -100,4 +100,4 @@ bool FileAppender::setFile(const std::string& file){
     return true;
 }
     
-} // namespace server
+} // namespace fox

@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace server{
+namespace fox{
     
 enum class LogLevel{
     OFF   = 0,     // 关闭全部日志
@@ -55,4 +55,4 @@ inline LogLevel fromString(const std::string& s) {
     return LogLevel::ALL;
 }
 
-} // namespace server
+} // namespace fox

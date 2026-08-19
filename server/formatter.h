@@ -4,7 +4,7 @@
 #include <vector>
 #include "logevent.h"
 
-namespace server{
+namespace fox{
 
 #define DEFALUT_PATTERN "%d{%Y-%m-%d %H:%M:%S}%T%t%T%F%T[%p]%T[%c]%T%f:%l%T%m%n"
 
@@ -53,4 +53,4 @@ public:
     void parse();
 };
 
-} // namespace server
+} // namespace fox

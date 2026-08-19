@@ -9,7 +9,7 @@
 #include "formatter.h"
 #include "appender.h"
 
-namespace server{
+namespace fox{
 
 struct LogAppenderDefine{
     int type=0;     //1: stdout 2: file
@@ -36,14 +36,14 @@ struct LogDefine{
     }
 };
     
-} // namespace server
+} // namespace fox
 
 // namespace std{
 
 // template<>
-// class hash<::server::LogDefine>{
+// class hash<::fox::LogDefine>{
 // public:
-//     size_t operator()(const ::server::LogDefine& lg)const noexcept{
+//     size_t operator()(const ::fox::LogDefine& lg)const noexcept{
 //         size_t h1=hash<string>()(lg.log_name);
 //         return h1;
 //     }
@@ -51,7 +51,7 @@ struct LogDefine{
    
 // } // namespace std
 
-namespace server{
+namespace fox{
 
 template<>
 class BasicCast<LogDefine>{
@@ -69,4 +69,4 @@ struct LogIniter{
 
 inline LogIniter __log_init;
 
-} // namespace server
+} // namespace fox

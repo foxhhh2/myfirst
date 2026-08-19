@@ -1,7 +1,7 @@
 #include <memory>
 #include "logger.h"
 
-namespace server{
+namespace fox{
 
 Log::Log(){
     m_root=std::make_shared<Logger>("root",LogLevel::DEBUG);
@@ -56,4 +56,4 @@ void Log::demap(const std::string& name){
     m_loggers.erase(name);
 }
 
-} // namespace server
+} // namespace fox

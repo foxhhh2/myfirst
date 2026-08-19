@@ -6,7 +6,7 @@
 #include "logevent.h"
 #include "formatter.h"
 
-namespace server{
+namespace fox{
 
 #define DEFALUT_PATH "/home/fox/code/server/server.log"
 
@@ -100,4 +100,4 @@ public:
     bool setFile(const std::string& file);
 };
     
-} // namespace server
+} // namespace fox

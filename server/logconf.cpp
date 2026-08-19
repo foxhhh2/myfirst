@@ -1,6 +1,6 @@
 #include "logconf.h"
 
-namespace server{
+namespace fox{
 
 LogDefine BasicCast<LogDefine>::operator()(const YAML::Node& node){
     LogDefine lgd;
@@ -89,4 +89,4 @@ LogIniter::LogIniter(){
     });
 }
 
-} // namespace server
+} // namespace fox

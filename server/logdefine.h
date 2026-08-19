@@ -4,7 +4,7 @@
 #include "logstream.h"
 #include "logger.h"
 
-namespace server{
+namespace fox{
 
 inline std::string format(const char* fmt,...){
     va_list args;
@@ -24,29 +24,29 @@ inline std::string format(const char* fmt,...){
     return buf;
 }
 
-}   //namespce server
+}   //namespce fox
 
 //=============== 日志宏 ==================================
 #define LOG_FMT_LEVEL(logger,level,fmt,...)\
     do{\
         if(level<=logger->getLevel()){\
-            logger->log(level,__FILE__,__LINE__,server::format(fmt,##__VA_ARGS__));\
+            logger->log(level,__FILE__,__LINE__,fox::format(fmt,##__VA_ARGS__));\
         }\
     }while(0)
-#define LOG_FMT_TRACE(logger,fmt,...) LOG_FMT_LEVEL(logger,server::LogLevel::TRACE,fmt,##__VA_ARGS__)
-#define LOG_FMT_DEBUG(logger,fmt,...) LOG_FMT_LEVEL(logger,server::LogLevel::DEBUG,fmt,##__VA_ARGS__)
-#define LOG_FMT_INFO(logger,fmt,...) LOG_FMT_LEVEL(logger,server::LogLevel::INFO,fmt,##__VA_ARGS__)
-#define LOG_FMT_WARN(logger,fmt,...) LOG_FMT_LEVEL(logger,server::LogLevel::WARN,fmt,##__VA_ARGS__)
-#define LOG_FMT_ERROR(logger,fmt,...) LOG_FMT_LEVEL(logger,server::LogLevel::ERROR,fmt,##__VA_ARGS__)
-#define LOG_FMT_FATAL(logger,fmt,...) LOG_FMT_LEVEL(logger,server::LogLevel::FATAL,fmt,##__VA_ARGS__)
-#define LOGGER_ROOT server::Log::GetInstance().root(1)
-#define LOGGER(name) server::Log::GetInstance().GetLogger(name,1)
+#define LOG_FMT_TRACE(logger,fmt,...) LOG_FMT_LEVEL(logger,fox::LogLevel::TRACE,fmt,##__VA_ARGS__)
+#define LOG_FMT_DEBUG(logger,fmt,...) LOG_FMT_LEVEL(logger,fox::LogLevel::DEBUG,fmt,##__VA_ARGS__)
+#define LOG_FMT_INFO(logger,fmt,...) LOG_FMT_LEVEL(logger,fox::LogLevel::INFO,fmt,##__VA_ARGS__)
+#define LOG_FMT_WARN(logger,fmt,...) LOG_FMT_LEVEL(logger,fox::LogLevel::WARN,fmt,##__VA_ARGS__)
+#define LOG_FMT_ERROR(logger,fmt,...) LOG_FMT_LEVEL(logger,fox::LogLevel::ERROR,fmt,##__VA_ARGS__)
+#define LOG_FMT_FATAL(logger,fmt,...) LOG_FMT_LEVEL(logger,fox::LogLevel::FATAL,fmt,##__VA_ARGS__)
+#define LOGGER_ROOT fox::Log::GetInstance().root(1)
+#define LOGGER(name) fox::Log::GetInstance().GetLogger(name,1)
 
 #define LOG_LEVEL(logger,level)\
-    server::LogStream(logger,level,__FILE__,__LINE__)
-#define LOG_TRACE(logger) LOG_LEVEL(logger,server::LogLevel::TRACE)
-#define LOG_DEBUG(logger) LOG_LEVEL(logger,server::LogLevel::DEBUG)
-#define LOG_INFO(logger) LOG_LEVEL(logger,server::LogLevel::INFO)
-#define LOG_WARN(logger) LOG_LEVEL(logger,server::LogLevel::WARN)
-#define LOG_ERROR(logger) LOG_LEVEL(logger,server::LogLevel::ERROR)
-#define LOG_FATAL(logger) LOG_LEVEL(logger,server::LogLevel::FATAL)
+    fox::LogStream(logger,level,__FILE__,__LINE__)
+#define LOG_TRACE(logger) LOG_LEVEL(logger,fox::LogLevel::TRACE)
+#define LOG_DEBUG(logger) LOG_LEVEL(logger,fox::LogLevel::DEBUG)
+#define LOG_INFO(logger) LOG_LEVEL(logger,fox::LogLevel::INFO)
+#define LOG_WARN(logger) LOG_LEVEL(logger,fox::LogLevel::WARN)
+#define LOG_ERROR(logger) LOG_LEVEL(logger,fox::LogLevel::ERROR)
+#define LOG_FATAL(logger) LOG_LEVEL(logger,fox::LogLevel::FATAL)

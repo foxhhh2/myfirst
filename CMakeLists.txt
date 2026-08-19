@@ -14,11 +14,12 @@ file(GLOB LIB_SRC ${PROJECT_SOURCE_DIR}/server/*.cpp)
 
 set(TEST_LOG_SRC test/test_log.cpp)
 set(TEST_CONFIG_SRC test/test_config.cpp)
+set(TEST_THREAD_SRC test/test_thread.cpp)
 set(LIBRARY_OUTPUT_PATH ${PROJECT_SOURCE_DIR}/lib)
 set(EXECUTABLE_OUTPUT_PATH ${PROJECT_SOURCE_DIR}/bin)
 
-add_library(server SHARED ${LIB_SRC})
-target_link_libraries(server yaml-cpp)
+add_library(fox SHARED ${LIB_SRC})
+target_link_libraries(fox yaml-cpp)
 #add_library(log STATIC ${LIB_LOG_SRC})
 
 #add_library(config SHARED ${LIB_CONFIG_SRC})
@@ -26,8 +27,12 @@ target_link_libraries(server yaml-cpp)
 
 link_directories(lib)
 add_executable(test_log ${TEST_LOG_SRC})
-target_link_libraries(test_log server)
+target_link_libraries(test_log fox)
 
 link_directories(lib)
 add_executable(test_config ${TEST_CONFIG_SRC})
-target_link_libraries(test_config server)
+target_link_libraries(test_config fox)
+
+link_directories(lib)
+add_executable(test_thread ${TEST_THREAD_SRC})
+target_link_libraries(test_thread fox)

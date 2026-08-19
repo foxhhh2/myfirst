@@ -8,7 +8,7 @@
 #include "loglevel.h"
 #include "logevent.h"
 
-namespace server{
+namespace fox{
 
 class Logger{
 private:
@@ -97,4 +97,4 @@ public:
     void demap(const std::string& name);
 };
 
-}   //namespace server
+}   //namespace fox

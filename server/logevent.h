@@ -7,15 +7,15 @@
 #include <unistd.h>
 #include "loglevel.h"
 
-namespace server{
+namespace fox{
 
 inline const auto g_program_start=std::chrono::steady_clock::now();
 inline uint32_t GetElapse(){
     return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-g_program_start).count());
 }
 
-inline uint32_t GetThreadId(){
-    thread_local uint32_t tid=static_cast<uint32_t>(syscall(SYS_gettid));
+inline pid_t GetThreadId(){
+    thread_local pid_t tid=syscall(SYS_gettid);
     return tid;
 }
 
@@ -46,4 +46,4 @@ struct LogEvent{
         m_time(std::chrono::system_clock::now()){}
 };
 
-} // namespace seerver
+} // namespace fox
