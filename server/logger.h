@@ -16,15 +16,18 @@ private:
     LogLevel m_level;
     std::shared_ptr<Logger> m_root;
     std::list<std::shared_ptr<LogAppender>> m_appenders;
+    std::mutex mtx;
 
 public:
     Logger(const std::string& log_name,LogLevel level=LogLevel::DEBUG):m_log_name(log_name),m_level(level){}
 
     void addAppender(const std::shared_ptr<LogAppender> appender){
+        std::lock_guard<std::mutex> lock(mtx);
         m_appenders.push_back(appender);
     }
 
     void delAppender(const std::shared_ptr<LogAppender> appender){
+        std::lock_guard<std::mutex> lock(mtx);
         m_appenders.remove(appender);
     }
 
@@ -45,6 +48,7 @@ public:
     }
 
     void clearAppenders(){
+        std::lock_guard<std::mutex> lock(mtx);
         m_appenders.clear();
     }
 
@@ -58,6 +62,7 @@ public:
         if(level<=m_level){
             if(!m_appenders.empty()){
                 LogEvent event(file,level,line,m_log_name.c_str(),content);
+                std::lock_guard<std::mutex> lock(mtx);
                 for(auto& i:m_appenders){
                     i->log(event);
                 }
@@ -69,10 +74,12 @@ public:
     }
 
     void setRoot(std::shared_ptr<Logger> root){
+        std::lock_guard<std::mutex> lock(mtx);
         m_root=root;
     }
 
     void delRoot(){
+        std::lock_guard<std::mutex> lock(mtx);
         m_root.reset();
     }
 };

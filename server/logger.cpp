@@ -7,6 +7,7 @@ Log::Log(){
     m_root=std::make_shared<Logger>("root",LogLevel::DEBUG);
     m_root->addAppender(std::make_shared<StdoutAppender>());
     m_loggers.emplace("root",m_root);
+    m_root->setRoot(nullptr);
 }
 
 Log& Log::GetInstance(){
@@ -23,6 +24,7 @@ Logger* Log::root(){
 }
 
 std::shared_ptr<Logger> Log::GetLogger(const std::string& name,int){
+    std::lock_guard<std::mutex> lock(mtx);
     auto it=m_loggers.find(name);
     if(it!=m_loggers.end()){
         return it->second;
@@ -34,6 +36,7 @@ std::shared_ptr<Logger> Log::GetLogger(const std::string& name,int){
 }
 
 Logger* Log::GetLogger(const std::string& name){
+    std::lock_guard<std::mutex> lock(mtx);
     auto it=m_loggers.find(name);
     if(it!=m_loggers.end()){
         return it->second.get();
@@ -45,15 +48,23 @@ Logger* Log::GetLogger(const std::string& name){
 }
 
 void Log::enmap(const std::string& name,std::shared_ptr<Logger> logger){
+    std::lock_guard<std::mutex> lock(mtx);
     m_loggers.try_emplace(name,logger);
 }
 
 void Log::enmap(const std::string& name,Logger* logger){
+    std::lock_guard<std::mutex> lock(mtx);
     m_loggers.try_emplace(name,std::shared_ptr<Logger>(logger));
 }
 
 void Log::demap(const std::string& name){
-    m_loggers.erase(name);
+    std::lock_guard<std::mutex> lock(mtx);
+    auto it=m_loggers.find(name);
+    if(it!=m_loggers.end()){
+        if(it->first!="root"){
+            m_loggers.erase(it);
+        }
+    }
 }
 
 } // namespace fox

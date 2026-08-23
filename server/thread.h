@@ -4,6 +4,7 @@
 #include <thread>
 #include <memory>
 #include <functional>
+#include <semaphore>
 #include "log.h"
 
 namespace fox{
