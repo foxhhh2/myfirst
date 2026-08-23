@@ -3,6 +3,7 @@
 #include <iostream>
 #include <charconv>
 #include <functional>
+#include <shared_mutex>
 #include <vector>
 #include <set>
 #include <unordered_map>
@@ -219,6 +220,7 @@ public:
     using on_change_cb=std::function<void(const T& old_val,const T& new_val)>;
 
 private:
+    std::shared_mutex m_sh_mtx;
     T m_val;
     //变更回调函数
     std::unordered_map<uint64_t,on_change_cb> m_cbs;
@@ -227,6 +229,7 @@ public:
     ConfigVar(const std::string& name,const T& defalut_val,const std::string& description=""):ConfigVarBase(name,description),m_val(defalut_val){}
 
     std::string tostring()override{
+        std::shared_lock<std::shared_mutex> sh_lock(m_sh_mtx);
         YAML::Node n=BasicCast<T>()(m_val);
         YAML::Node node;
         node[m_name]=n;
@@ -251,16 +254,21 @@ public:
     }
 
     const T& getValue()const{
+        std::shared_lock<std::shared_mutex> sh_lock(m_sh_mtx);
         return m_val;
     }
 
     void setValue(const T& val){
-        if(val==m_val){
-            return;
+        {
+            std::shared_lock<std::shared_mutex> sh_lock(m_sh_mtx);
+            if(val==m_val){
+                return;
+            }
+            for(auto& i:m_cbs){
+                i.second(m_val,val);
+            }
         }
-        for(auto& i:m_cbs){
-            i.second(m_val,val);
-        }
+        std::unique_lock<std::shared_mutex> uq_lock(m_sh_mtx);
         m_val=val;
     }
 
@@ -268,19 +276,25 @@ public:
         return typeid(T).name();
     }
 
-    void addListener(uint64_t id,on_change_cb cb){
+    uint64_t addListener(on_change_cb cb){
+        static uint64_t id=0;
+        std::unique_lock<std::shared_mutex> uq_lock(m_sh_mtx);
         m_cbs[id]=cb;
+        return id++;
     }
 
     void delListener(uint64_t id){
+        std::unique_lock<std::shared_mutex> uq_lock(m_sh_mtx);
         m_cbs.erase(id);
     }
 
     void clearListener(){
+        std::unique_lock<std::shared_mutex> uq_lock(m_sh_mtx);
         m_cbs.clear();
     }
 
     on_change_cb getListener(uint64_t id){
+        std::shared_lock<std::shared_mutex> sh_lock(m_sh_mtx);
         auto it=m_cbs.find(id);
         if(it!=m_cbs.end()){
             return *it;
@@ -295,17 +309,20 @@ private:
 public:
     template<class T>
     static std::shared_ptr<ConfigVar<T>> Lookup(const std::string& name,const T& defalut_val,const std::string& description=""){
-        auto& mp=GetMap();
-        auto it=mp.find(name);
-        if(it!=mp.end()){
-            auto temp=std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
-            if(temp){
-                LOG_FMT_INFO(LOGGER_ROOT,"Lookup name=%s exists",name.c_str());
-                return temp;
-            }
-            else{
-                LOG_FMT_ERROR(LOGGER_ROOT,"Lookup name=%s exists but type not %s, real type=%s",name.c_str(),typeid(T).name(),it->second->TypeName().c_str());
-                return nullptr;
+        {
+            std::shared_lock<std::shared_mutex> sh_lock(GetMutex());
+            auto& mp=GetMap();
+            auto it=mp.find(name);
+            if(it!=mp.end()){
+                auto temp=std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
+                if(temp){
+                    LOG_FMT_INFO(LOGGER_ROOT,"Lookup name=%s exists",name.c_str());
+                    return temp;
+                }
+                else{
+                    LOG_FMT_ERROR(LOGGER_ROOT,"Lookup name=%s exists but type not %s, real type=%s",name.c_str(),typeid(T).name(),it->second->TypeName().c_str());
+                    return nullptr;
+                }
             }
         }
         if(name.find_first_not_of("abcdefghijklmnopqrstuvwxyz._0123456789")!=std::string::npos){
@@ -313,13 +330,15 @@ public:
             throw std::invalid_argument(name.c_str());
         }
 
+        std::unique_lock<std::shared_mutex> uq_lock(GetMutex());
         std::shared_ptr<ConfigVar<T>> v=std::make_shared<ConfigVar<T>>(name,defalut_val,description);
-        mp[name]=v;
+        GetMap()[name]=v;
         return v;
     }
 
     template<class T>
     static std::shared_ptr<ConfigVar<T>> Lookup(const std::string& name){
+        std::shared_lock<std::shared_mutex> sh_lock(GetMutex());
         auto& mp=GetMap();
         auto it=mp.find(name);
         if(it==mp.end()){
@@ -332,6 +351,7 @@ public:
     static std::shared_ptr<ConfigVarBase> LookupBase(const std::string& name);
 
     static std::map<std::string,std::shared_ptr<ConfigVarBase>>& GetMap();
+    static std::shared_mutex& GetMutex();
 };
 
 }   //namespce fox

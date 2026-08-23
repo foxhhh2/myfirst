@@ -56,7 +56,7 @@ YAML::Node BasicCast<LogDefine>::operator()(const LogDefine& lgd){
 }
 
 LogIniter::LogIniter(){
-    g_log_define->addListener(0xf1e231,[](const std::set<LogDefine>& old_val,const std::set<LogDefine>& new_val){
+    g_log_define->addListener([](const std::set<LogDefine>& old_val,const std::set<LogDefine>& new_val){
         for(auto& i:new_val){
             auto it=old_val.find(i);
             std::shared_ptr<Logger> logger=LOGGER(i.map_name);

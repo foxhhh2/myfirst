@@ -6,6 +6,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #include "loglevel.h"
+#include "coroutine.h"
 
 namespace fox{
 
@@ -20,7 +21,7 @@ inline pid_t GetThreadId(){
 }
 
 inline uint64_t GetFiberId(){
-    return 0;
+    return coroutine::GetId();
 }
 
 struct LogEvent{

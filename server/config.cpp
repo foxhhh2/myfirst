@@ -41,6 +41,7 @@ void Config::LoadYaml(const YAML::Node& root){
 }
 
 std::shared_ptr<ConfigVarBase> Config::LookupBase(const std::string& name){
+    std::shared_lock<std::shared_mutex> sh_lock(GetMutex());
     auto& mp=GetMap();
     auto it=mp.find(name);
     return it==mp.end() ? nullptr:it->second;
@@ -49,6 +50,11 @@ std::shared_ptr<ConfigVarBase> Config::LookupBase(const std::string& name){
 std::map<std::string,std::shared_ptr<ConfigVarBase>>& Config::GetMap(){
     static std::map<std::string,std::shared_ptr<ConfigVarBase>> m_datas;
     return m_datas;
+}
+
+std::shared_mutex& Config::GetMutex(){
+    static std::shared_mutex m_sh_mtx;
+    return m_sh_mtx;
 }
     
 } // namespace fox
