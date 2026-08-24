@@ -79,6 +79,7 @@ public:
 
     void resume();
     void destroy();
+    void reset();
 
     static coroutine* GetThis();
     static void SetThis(coroutine* co);

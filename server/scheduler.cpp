@@ -130,6 +130,9 @@ void scheduler::schedule(std::shared_ptr<coroutine> co, int thread){
         co->setState(coroutine::state::READY);
         m_ready.push_back(std::move(co));
     }
+    else{
+        return;
+    }
     m_cv.notify_one();
 }
 

@@ -1,0 +1,92 @@
+#pragma once
+
+#include <vector>
+#include <string_view>
+#include <functional>
+#include <memory>
+#include <shared_mutex>
+#include <atomic>
+#include <fcntl.h>
+#include <assert.h>
+#include "scheduler.h"
+
+namespace fox{
+
+class IOManager:public scheduler{
+public:
+    enum event:uint8_t{
+        NONE=0,
+        READ=1,
+        WRITE=4
+    };
+
+    IOManager(size_t threads,bool use_caller=true,const std::string_view name="");
+    ~IOManager();
+
+    int addEvent(int fd,event ev,std::function<void()> cb=nullptr);
+    bool delEvent(int fd,event ev);
+    bool cancelEvent(int fd,event ev);
+    bool cancelAll(int fd);
+    void contextResize(size_t size);
+
+    static IOManager* GetThis();
+
+private:
+    struct FdContext{
+        struct EventContext{
+            scheduler* sch=nullptr;
+            std::shared_ptr<coroutine> co;
+            std::function<void()> cb;
+        };
+
+        int fd;
+        EventContext read;
+        EventContext write;
+        event ev=event::NONE;
+        std::mutex mtx;
+
+        EventContext& getEventContext(event ev){
+            switch(ev){
+            case READ:
+                return read;
+                break;
+            case WRITE:
+                return write;
+                break;
+            default:
+                throw std::invalid_argument("");
+            }
+        }
+
+        void resetEventContext(EventContext& ev_ctx){
+            ev_ctx.cb=nullptr;
+            ev_ctx.co.reset();
+            ev_ctx.sch=nullptr;
+        }
+
+        void triggerEvent(const event& ev){
+            this->ev=static_cast<event>(this->ev&(~ev));
+            EventContext& ev_ctx=getEventContext(ev);
+            if(ev_ctx.cb){
+                ev_ctx.sch->schedule(ev_ctx.cb);
+            }
+            else{
+                ev_ctx.sch->schedule(ev_ctx.co);
+            }
+            ev_ctx.sch=nullptr;
+        }
+    };
+
+    int m_epfd=0;
+    int m_ticklefds[2];
+    std::atomic<size_t> m_pendingEventCount{0};
+    std::shared_mutex m_mtx;
+    std::vector<FdContext*> m_fdcontexts;
+};
+
+inline void SetNonblock(int fd){
+    int flag=fcntl(fd,F_GETFL);
+    assert(fcntl(fd,F_SETFL,flag|O_NONBLOCK));
+}
+
+} // namespace fox

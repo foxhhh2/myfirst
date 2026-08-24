@@ -55,6 +55,12 @@ void coroutine::destroy(){
     }
 }
 
+void coroutine::reset(){
+    m_handle=nullptr;
+    m_id=0;
+    m_sleepMs=0;
+}
+
 coroutine* coroutine::GetThis(){
     return t_coroutine;
 }
@@ -86,9 +92,10 @@ bool YieldAwaiter::await_ready() const noexcept{
 
 void YieldAwaiter::await_suspend(std::coroutine_handle<> h) noexcept{
     // 只标记状态，真正入队由调度器在 resume 返回后完成（此时它仍持有 shared_ptr）
-    if (auto co = coroutine::GetThis()) {
+    if(auto co=coroutine::GetThis();co){
         co->setState(coroutine::state::READY);
-    } else {
+    }
+    else{
         h.resume();  // 防御分支，正常不会走到
     }
 }
@@ -98,10 +105,11 @@ bool SleepAwaiter::await_ready() const noexcept{
 }
 
 void SleepAwaiter::await_suspend(std::coroutine_handle<> h) noexcept{
-    if (auto co = coroutine::GetThis()) {
+    if(auto co=coroutine::GetThis();co){
         co->setState(coroutine::state::HOLD);
         co->setSleepMs(m_ms);
-    } else {
+    }
+    else{
         h.resume();  // 防御分支，正常不会走到
     }
 }
