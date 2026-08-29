@@ -1,3 +1,4 @@
+#include <memory>
 #include <sys/epoll.h>
 #include <cassert>
 #include <cstring>
@@ -12,7 +13,7 @@ namespace fox{
 static std::shared_ptr<Logger> g_logger=LOGGER("system");
 
 IOManager* IOManager::GetThis(){
-    return static_cast<IOManager*>(scheduler::GetThis());
+    return dynamic_cast<IOManager*>(scheduler::GetThis());
 }
 
 IOManager::IOManager(size_t threads,bool use_caller,const std::string_view name):scheduler(threads,use_caller,name){
@@ -50,7 +51,7 @@ int IOManager::addEvent(int fd,event ev,std::function<void()> cb){
     std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
     if(m_fdcontexts.size()<=fd){
         sh_lock.unlock();
-        contextResize(static_cast<size_t>(m_fdcontexts.size()*1.5));
+        contextResize(static_cast<size_t>(fd*1.5));
     }
     else{
         sh_lock.unlock();
@@ -76,9 +77,9 @@ int IOManager::addEvent(int fd,event ev,std::function<void()> cb){
 
     m_pendingEventCount++;
     fd_ctx->ev=static_cast<event>(ev|fd_ctx->ev);
-    FdContext::EventContext& ev_ctx=fd_ctx->getEventContext(fd_ctx->ev);
+    FdContext::EventContext& ev_ctx=fd_ctx->getEventContext(ev);
     assert(!ev_ctx.cb&&!ev_ctx.co&&!ev_ctx.sch);
-    ev_ctx.sch=GetThis();
+    ev_ctx.sch=scheduler::GetThis();
     if(cb){
         ev_ctx.cb.swap(cb);
     }
@@ -112,9 +113,16 @@ bool IOManager::delEvent(int fd,event ev){
     }
 
     fd_ctx->ev=new_ev;
-    m_pendingEventCount--;
-    FdContext::EventContext& ev_ctx=fd_ctx->getEventContext(fd_ctx->ev);
-    fd_ctx->resetEventContext(ev_ctx);
+    if(fd_ctx->ev&READ&ev){
+        FdContext::EventContext& ev_ctx=fd_ctx->getEventContext(READ);
+        fd_ctx->resetEventContext(ev_ctx);
+        m_pendingEventCount--;
+    }
+    if(fd_ctx->ev&WRITE&ev){
+        FdContext::EventContext& ev_ctx=fd_ctx->getEventContext(WRITE);
+        fd_ctx->resetEventContext(ev_ctx);
+        m_pendingEventCount--;
+    };
     return true;
 }
 
@@ -144,9 +152,11 @@ bool IOManager::cancelEvent(int fd,event ev){
     m_pendingEventCount--;
     if(fd_ctx->ev&READ){
         fd_ctx->triggerEvent(READ);
+        m_pendingEventCount--;
     }
-    if(fd_ctx->ev&READ){
+    if(fd_ctx->ev&WRITE){
         fd_ctx->triggerEvent(WRITE);
+        m_pendingEventCount--;
     }
     return true;
 }
@@ -169,12 +179,13 @@ bool IOManager::cancelAll(int fd){
         return false;
     }
 
-    m_pendingEventCount--;
     if(fd_ctx->ev&READ){
         fd_ctx->triggerEvent(READ);
+        m_pendingEventCount--;
     }
-    if(fd_ctx->ev&READ){
+    if(fd_ctx->ev&WRITE){
         fd_ctx->triggerEvent(WRITE);
+        m_pendingEventCount--;
     }
     assert(fd_ctx->ev==0);
     return true;
@@ -191,5 +202,78 @@ void IOManager::contextResize(size_t size){
         }
     }
 }
-   
+
+void IOManager::tickle(){
+    write(m_ticklefds[1],"T",1);
+}
+
+bool IOManager::stopping(){
+    return scheduler::stopping()&&m_pendingEventCount==0;
+}
+
+void IOManager::idle(){
+    std::shared_ptr<epoll_event[]> epevts(new epoll_event[64]());
+
+    while(true){
+        if(stopping()){
+            LOG_INFO(g_logger)<<"idle stopping exit";
+            break;
+        }
+
+        int ret=0;
+        do{
+            static const int MAX_TIMEOUT=5000;
+            if((ret=epoll_wait(m_epfd,epevts.get(),64,MAX_TIMEOUT))<0){
+                if(errno!=EINTR){
+                    break;
+                }
+            }
+        }while(true);
+
+        for(int i=0;i<ret;i++){
+            epoll_event& epevt=epevts[i];
+            FdContext* fd_ctx=(FdContext*)epevt.data.ptr;
+            if(fd_ctx->fd==m_ticklefds[0]){
+                uint8_t dummy;
+                while(read(m_ticklefds[0],&dummy,1)==1);
+                continue;
+            }
+
+            std::lock_guard<std::mutex> lock(fd_ctx->mtx);
+            if(epevt.events&(EPOLLERR|EPOLLHUP)){
+                epevt.events|=EPOLLIN|EPOLLOUT;
+            }
+            int real_event=NONE;
+            if(epevt.events&EPOLLIN){
+                real_event|=READ;
+            }
+            if(epevt.events&EPOLLOUT){
+                real_event|=WRITE;
+            }
+
+            if((fd_ctx->ev&real_event)==NONE){
+                continue;
+            }
+
+            int left_event=(fd_ctx->ev&(~real_event));
+            int op=left_event ? EPOLL_CTL_MOD:EPOLL_CTL_DEL;
+            epevt.events=EPOLLET|left_event;
+
+            if(epoll_ctl(m_epfd,op,fd_ctx->fd,&epevt)){
+                LOG_FMT_ERROR(g_logger,"epoll_ctl(%d, EPOLL_CTL_DEL, %d, %d); return (%d) (%s)",m_epfd,fd_ctx->fd,fd_ctx->ev,errno,strerror(errno));
+                continue;
+            }
+
+            if(real_event&READ){
+                fd_ctx->triggerEvent(READ);
+                m_pendingEventCount--;
+            }
+            if(real_event&WRITE){
+                fd_ctx->triggerEvent(WRITE);
+                m_pendingEventCount--;
+            }
+        }
+    }
+}
+
 } // namespace fox

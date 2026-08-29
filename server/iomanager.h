@@ -31,6 +31,11 @@ public:
 
     static IOManager* GetThis();
 
+protected:
+    void tickle()override;
+    bool stopping()override;
+    void idle()override;
+
 private:
     struct FdContext{
         struct EventContext{
@@ -86,7 +91,7 @@ private:
 
 inline void SetNonblock(int fd){
     int flag=fcntl(fd,F_GETFL);
-    assert(fcntl(fd,F_SETFL,flag|O_NONBLOCK));
+    assert(!fcntl(fd,F_SETFL,flag|O_NONBLOCK));
 }
 
 } // namespace fox

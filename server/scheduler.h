@@ -39,6 +39,10 @@ public:
 
     const std::string& getName()const noexcept{return m_name;}
 
+    virtual void tickle(){}
+    virtual bool stopping(){return m_stopping;}
+    virtual void idle(){}
+
     static scheduler* GetThis();
     static void SetThis(scheduler* sch);
 
