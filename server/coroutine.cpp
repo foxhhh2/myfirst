@@ -1,5 +1,6 @@
 #include <string_view>
 #include "coroutine.h"
+#include "scheduler.h"
 #include "logdefine.h"
 
 #include <atomic>
@@ -13,13 +14,14 @@ static thread_local coroutine* t_coroutine = nullptr;
 
 //==================== Task =================================
 void Task::promise_type::return_void()noexcept{
+    // final_suspend=suspend_never：协程自然结束时帧会被自动销毁，这里先释放句柄避免二次销毁
     if(t_coroutine){
-        t_coroutine->setState(coroutine::state::TERM);
+        t_coroutine->release();
     }
 }
 void Task::promise_type::unhandled_exception()noexcept{
     if(t_coroutine){
-        t_coroutine->setState(coroutine::state::EXCEPT);
+        t_coroutine->release();
     }
     static auto g_logger=LOGGER("system");
     try {
@@ -91,12 +93,12 @@ bool YieldAwaiter::await_ready() const noexcept{
 }
 
 void YieldAwaiter::await_suspend(std::coroutine_handle<> h) noexcept{
-    // 只标记状态，真正入队由调度器在 resume 返回后完成（此时它仍持有 shared_ptr）
+    // 直接把自己重新入队，调度器无需再根据状态分发
     if(auto co=coroutine::GetThis();co){
-        co->setState(coroutine::state::READY);
+        scheduler::GetThis()->schedule(co->shared_from_this());
     }
     else{
-        h.resume();  // 防御分支，正常不会走到
+        h.resume();  // 防御分支：不在调度器上下文时直接继续
     }
 }
 
@@ -106,11 +108,10 @@ bool SleepAwaiter::await_ready() const noexcept{
 
 void SleepAwaiter::await_suspend(std::coroutine_handle<> h) noexcept{
     if(auto co=coroutine::GetThis();co){
-        co->setState(coroutine::state::HOLD);
-        co->setSleepMs(m_ms);
+        scheduler::GetThis()->scheduleTimer(co->shared_from_this(), m_ms);
     }
     else{
-        h.resume();  // 防御分支，正常不会走到
+        h.resume();  // 防御分支：不在调度器上下文时直接继续
     }
 }
     

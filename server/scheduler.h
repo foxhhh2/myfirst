@@ -36,12 +36,14 @@ public:
     void schedule(std::shared_ptr<coroutine> co, int thread = -1);      // 调度一个协程单元
     void schedule(Task&& task, int thread = -1);            // 调度一个已创建的 Task
     void schedule(std::function<void()> cb, int thread = -1); // 调度普通可调用对象
+    void scheduleTimer(std::shared_ptr<coroutine> co, uint64_t ms);      // 把协程挂到定时器队列
 
     const std::string& getName()const noexcept{return m_name;}
 
-    virtual void tickle(){}
-    virtual bool stopping(){return m_stopping;}
-    virtual void idle(){}
+    virtual void tickle();
+    virtual bool stopping();
+    virtual uint64_t nextIdleTimeout();       // 下次 idle 等待的毫秒数；UINT64_MAX=无限
+    virtual void waitIdle(uint64_t timeoutMs);// 无就绪任务时的一次阻塞等待（IOManager 覆写为 epoll_wait）
 
     static scheduler* GetThis();
     static void SetThis(scheduler* sch);
@@ -63,8 +65,9 @@ private:
     bool m_stopping=false;
     bool m_stopped=false;
 
+    Task idleLoop();           // idle 协程：无就绪任务时负责等待工作到来
     void run();                // 工作线程主循环
-    std::shared_ptr<coroutine> next();     // 取下一个就绪协程（可能阻塞等待）
+    std::shared_ptr<coroutine> next();     // 取下一个就绪协程（非阻塞）
 };
 
 } // namespace fox

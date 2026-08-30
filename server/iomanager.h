@@ -34,7 +34,8 @@ public:
 protected:
     void tickle()override;
     bool stopping()override;
-    void idle()override;
+    uint64_t nextIdleTimeout()override;
+    void waitIdle(uint64_t timeoutMs)override;
 
 private:
     struct FdContext{
@@ -75,7 +76,7 @@ private:
             if(ev_ctx.cb){
                 ev_ctx.sch->schedule(ev_ctx.cb);
             }
-            else{
+            else if(ev_ctx.co){
                 ev_ctx.sch->schedule(ev_ctx.co);
             }
             ev_ctx.sch=nullptr;

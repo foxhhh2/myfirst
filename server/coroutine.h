@@ -17,7 +17,7 @@ struct Task{
         }
 
         std::suspend_always initial_suspend()noexcept{return {};}
-        std::suspend_always final_suspend()noexcept{return {};}
+        std::suspend_never final_suspend()noexcept{return {};}
         void return_void()noexcept;
         void unhandled_exception() noexcept;
     };
@@ -53,7 +53,7 @@ struct Task{
     std::coroutine_handle<promise_type> m_handle=nullptr;
 };
 
-class coroutine{
+class coroutine:public std::enable_shared_from_this<coroutine>{
 public:
     enum class state:uint8_t {
         INIT,     // 初始（已创建，未入队）
@@ -79,6 +79,7 @@ public:
 
     void resume();
     void destroy();
+    void release()noexcept{m_handle=nullptr;}   // 协程自然结束时释放句柄（配合 final_suspend=suspend_never）
     void reset();
 
     static coroutine* GetThis();
