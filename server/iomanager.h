@@ -28,6 +28,7 @@ public:
     bool cancelEvent(int fd,event ev);
     bool cancelAll(int fd);
     void contextResize(size_t size);
+    class IOWaiter IOWait(int fd,event ev);
 
     static IOManager* GetThis();
 
@@ -94,5 +95,16 @@ inline void SetNonblock(int fd){
     int flag=fcntl(fd,F_GETFL);
     assert(!fcntl(fd,F_SETFL,flag|O_NONBLOCK));
 }
+
+struct IOWaiter{
+    int fd;
+    IOManager::event ev;
+
+    bool await_ready()const noexcept{return false;}
+    void await_suspend(std::coroutine_handle<> h)noexcept{
+        IOManager::GetThis()->addEvent(fd,ev);
+    }
+    void await_resume()const noexcept{}
+};
 
 } // namespace fox

@@ -200,6 +200,10 @@ bool IOManager::cancelAll(int fd){
     return true;
 }
 
+IOWaiter IOManager::IOWait(int fd,event ev){
+    return IOWaiter{fd,ev};
+}
+
 void IOManager::contextResize(size_t size){
     std::unique_lock<std::shared_mutex> uq_lock(m_mtx);
     size_t presize=m_fdcontexts.size();

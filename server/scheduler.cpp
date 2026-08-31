@@ -2,6 +2,7 @@
 #include <cstdint>
 #include "scheduler.h"
 #include "logdefine.h"
+#include "hook.h"
 
 namespace fox{
 
@@ -75,6 +76,7 @@ Task scheduler::idleLoop(){
 }
 
 void scheduler::run(){
+    set_hook_enable(true);
     SetThis(this);
     // 每个调度线程各自持有自己的 idle 协程（避免多线程共用同一个协程）
     Task idleTask=idleLoop();
@@ -159,10 +161,10 @@ void scheduler::waitIdle(uint64_t timeoutMs){
 }
 
 void scheduler::schedule(std::shared_ptr<coroutine> co, int thread){
-    if(m_stopping){
-        LOG_FMT_INFO(g_logger,"this scheduler: %p has stopped",GetThis());
-        return;
-    }
+    // if(m_stopping){
+    //     LOG_FMT_INFO(g_logger,"this scheduler: %p has stopped",GetThis());
+    //     return;
+    // }
     if(!co){
         return;
     }
@@ -173,10 +175,10 @@ void scheduler::schedule(std::shared_ptr<coroutine> co, int thread){
 }
 
 void scheduler::scheduleTimer(std::shared_ptr<coroutine> co, uint64_t ms){
-    if(m_stopping){
-        LOG_FMT_INFO(g_logger,"this scheduler: %p has stopped",GetThis());
-        return;
-    }
+    // if(m_stopping){
+    //     LOG_FMT_INFO(g_logger,"this scheduler: %p has stopped",GetThis());
+    //     return;
+    // }
     if(!co){
         return;
     }
