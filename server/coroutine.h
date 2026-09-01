@@ -15,11 +15,9 @@ struct Task{
         Task get_return_object()noexcept{
             return Task(std::coroutine_handle<promise_type>::from_promise(*this));
         }
-
         std::suspend_always initial_suspend()noexcept{return {};}
         std::suspend_never final_suspend()noexcept{return {};}
         void return_void()noexcept;
-        
         void unhandled_exception() noexcept;
     };
 
@@ -52,9 +50,6 @@ struct Task{
 
     //handle 句柄
     std::coroutine_handle<promise_type> m_handle=nullptr;
-
-private:
-
 };
 
 class coroutine:public std::enable_shared_from_this<coroutine>{
