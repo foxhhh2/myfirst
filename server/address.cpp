@@ -2,6 +2,8 @@
 #include <cstring>
 #include <string_view>
 #include <format>
+#include <netdb.h>
+#include <ifaddrs.h>
 #include "address.h"
 #include "logdefine.h"
 
@@ -10,6 +12,145 @@ namespace fox{
 static auto g_logger=LOGGER("system");
 
 //==================== address ================================
+bool address::GetDbAddress(std::vector<std::shared_ptr<address>>& addrs,const std::string_view& host,int family,int type,int protocol){
+    addrinfo hint,*req;
+    memset(&hint,0,sizeof(addrinfo));
+    hint.ai_family=family;
+    hint.ai_socktype=type;
+    hint.ai_protocol=protocol;
+
+    std::string node;
+    char* service=nullptr;
+    //IPv6
+    if(!host.empty()&&host[0]=='['){
+        size_t pos=host.find_first_of(']');
+        if(pos!=std::string_view::npos){
+            node=host.substr(1,pos-1);
+            if(host[pos+1]==':'){
+                service=const_cast<char*>(host.data()+pos+2);
+            }
+        }
+    }
+    //node
+    if(node.empty()){
+        size_t pos=host.find_first_of(':');
+        if(pos!=std::string_view::npos){
+            service=const_cast<char*>(host.data()+pos+1);
+            node=host.substr(0,pos);
+        }
+        else{
+            node=host;
+        }
+    }
+
+    int ret=getaddrinfo(node.c_str(),service,&hint,&req);
+    if(ret){
+        LOG_ERROR(g_logger)<<"address parse failed: "<<gai_strerror(ret);
+        return false;
+    }
+    
+    for(addrinfo* p=req;p;p=p->ai_next){
+        addrs.push_back(GetAddress(*p->ai_addr));
+    }
+    freeaddrinfo(req);
+    return true;
+}
+
+std::shared_ptr<address> address::GetDbAddress(const std::string_view& host,int family,int type,int protocol){
+    std::vector<std::shared_ptr<address>> addrs;
+    if(GetDbAddress(addrs,host,family,type,protocol)){
+        return addrs[0];
+    }
+    return nullptr;
+}
+
+std::shared_ptr<IPAddress> address::GetDbIPAddress(const std::string_view& host,int family,int type,int protocol){
+    std::vector<std::shared_ptr<address>> addrs;
+    if(GetDbAddress(addrs,host,family,type,protocol)){
+        for(auto& i:addrs){
+            std::shared_ptr<IPAddress> v=std::dynamic_pointer_cast<IPAddress>(i);
+            if(v){
+                return v;
+            }
+        }
+    }
+    return nullptr;
+}
+
+bool address::GetInterFaceAddress(std::multimap<std::string,std::pair<std::shared_ptr<address>,int>>& addrs,int family){
+    ifaddrs* ifap;
+    if(getifaddrs(&ifap)){
+        LOG_ERROR(g_logger)<<"network interface parse fail: "<<strerror(errno);
+        return false;
+    }
+
+    for(ifaddrs* p=ifap;p;p=p->ifa_next){
+        if(family!=AF_UNSPEC&&family!=p->ifa_addr->sa_family){
+            continue;
+        }
+        switch(p->ifa_addr->sa_family){
+        case AF_INET:
+            addrs.emplace(p->ifa_name,std::pair{std::make_shared<IPv4Address>(*(sockaddr_in*)p->ifa_addr),IPAddress::CountPrefix(((sockaddr_in*)p->ifa_netmask)->sin_addr.s_addr)});
+            break;
+        case AF_INET6:
+            addrs.emplace(p->ifa_name,std::pair{std::make_shared<IPv6Address>(*(sockaddr_in6*)p->ifa_addr),IPAddress::CountPrefix(((sockaddr_in6*)p->ifa_netmask)->sin6_addr.__in6_u.__u6_addr8)});
+            break;
+        default:
+            break;
+        }
+    }
+    freeifaddrs(ifap);
+    return !addrs.empty();
+}
+
+bool address::GetInterFaceAddress(std::vector<std::pair<std::shared_ptr<address>,int>>& addrs,const std::string_view& iface,int family){
+    if(iface.empty()||iface=="*"){
+        if(family==AF_INET||family==AF_UNSPEC){
+            addrs.emplace_back(std::make_shared<IPv4Address>(),0);
+        }
+        if(family==AF_INET6||family==AF_UNSPEC){
+            addrs.emplace_back(std::make_shared<IPv6Address>(),0);
+        }
+    }
+
+    ifaddrs* ifap;
+    if(getifaddrs(&ifap)){
+        LOG_ERROR(g_logger)<<"network interface parse fail: "<<strerror(errno);
+        return false;
+    }
+
+    for(ifaddrs* p=ifap;p;p=p->ifa_next){
+        if((family!=AF_UNSPEC&&family!=p->ifa_addr->sa_family)||(p->ifa_name!=iface&&(!iface.empty()||iface!="*"))){
+            continue;
+        }
+        switch(p->ifa_addr->sa_family){
+        case AF_INET:
+            addrs.emplace_back(std::make_shared<IPv4Address>(*(sockaddr_in*)p->ifa_addr),IPAddress::CountPrefix(((sockaddr_in*)p->ifa_netmask)->sin_addr.s_addr));
+            break;
+        case AF_INET6:
+            addrs.emplace_back(std::make_shared<IPv6Address>(*(sockaddr_in6*)p->ifa_addr),IPAddress::CountPrefix(((sockaddr_in6*)p->ifa_netmask)->sin6_addr.__in6_u.__u6_addr8));
+            break;
+        default:
+            break;
+        }
+    }
+    freeifaddrs(ifap);
+    return !addrs.empty();
+}
+
+std::shared_ptr<address> address::GetAddress(const sockaddr& addr){
+    switch(addr.sa_family){
+    case AF_INET:
+        return std::make_shared<IPv4Address>(*(sockaddr_in*)&addr);
+    case AF_INET6:
+        return std::make_shared<IPv6Address>(*(sockaddr_in6*)&addr);
+    case AF_UNIX:
+        return std::make_shared<UnixAddress>(*(sockaddr_un*)&addr);
+    default:
+        return std::make_shared<UnknowAddress>(addr);
+    }
+}
+
 int address::getFamily()const{
     return getAddr()->sa_family;
 }
@@ -45,6 +186,67 @@ bool address::operator!=(const address& rhs)const{
     return getAddrLen()!=rhs.getAddrLen()||memcmp(getAddr(),rhs.getAddr(),minlen);
 }
 
+//========================= IPAddress ==============================
+std::shared_ptr<IPAddress> IPAddress::GetAddress(const std::string_view& addr,uint16_t port){
+    // struct addrinfo{
+    //     int ai_flags;			/* Input flags.  */
+    //     int ai_family;		/* Protocol family for socket.  */
+    //     int ai_socktype;		/* Socket type.  */
+    //     int ai_protocol;		/* Protocol for socket.  */
+    //     socklen_t ai_addrlen;		/* Length of socket address.  */
+    //     struct sockaddr *ai_addr;	/* Socket address for socket.  */
+    //     char *ai_canonname;		/* Canonical name for service location.  */
+    //     struct addrinfo *ai_next;	/* Pointer to next in list.  */
+    // };
+
+    addrinfo hint,*req;
+    memset(&hint,0,sizeof(addrinfo));
+    hint.ai_family=AF_UNSPEC;
+    hint.ai_socktype=SOCK_STREAM;
+    hint.ai_flags=AI_NUMERICHOST;
+
+    int ret=getaddrinfo(addr.data(),nullptr,&hint,&req);
+    if(ret){
+        LOG_ERROR(g_logger)<<"address parse failed: "<<gai_strerror(ret);
+        return nullptr;
+    }
+    return std::dynamic_pointer_cast<IPAddress>(address::GetAddress(*req->ai_addr));
+}
+
+int IPAddress::CountPrefix(uint32_t netmask){
+    int left=0,right=31;
+    while(left<=right){
+        int mid=(left+right)/2;
+        if((1u<<(31-mid))&netmask){
+            left=mid-1;
+        }
+        else{
+            right=mid+1;
+        }
+    }
+    return left;
+}
+
+int IPAddress::CountPrefix(uint8_t netmask[16]){
+    for(int i=0;i<16;i++){
+        if(netmask[i]==0){
+            i--;
+            int left=0,right=8;
+            while(left<=right){
+                int mid=(left+right)/2;
+                if((1u<<(7-mid))&netmask[i]){
+                    left=mid-1;
+                }
+                else{
+                    right=mid+1;
+                }
+            }
+            return i*8+left;
+        }
+    }
+    return INT_MAX;
+}
+
 //========================= IPv4Address ===============================
 uint32_t IPv4Address::Mask(int prefix){
     uint32_t res=0XFFFFFFFF<<(32-prefix);
@@ -63,16 +265,20 @@ IPv4Address::IPv4Address(uint32_t addr,uint16_t port)noexcept{
     m_addr.sin_addr.s_addr=htonl(addr);
 }
 
-IPv4Address::IPv4Address(const std::string_view& addr,uint16_t port)noexcept{
+std::shared_ptr<IPv4Address> IPv4Address::GetAddress(const std::string_view& addr,uint16_t port)noexcept{
+    sockaddr_in m_addr{};
     int ret=inet_pton(AF_INET,addr.data(),&m_addr.sin_addr.s_addr);
     if(ret==0){
         LOG_ERROR(g_logger)<<"IPv4 address invalid";
+        return nullptr;
     }
     else if(ret==-1){
-        LOG_ERROR(g_logger)<<"Not IPv4 address";
+        LOG_ERROR(g_logger)<<"Not IPv4 address"<<" errono="<<errno<<": "<<strerror(errno);
+        return nullptr;
     }
     m_addr.sin_family=AF_INET;
     m_addr.sin_port=htons(port);
+    return std::make_shared<IPv4Address>(m_addr);
 }
 
 const sockaddr* IPv4Address::getAddr()const{
@@ -146,22 +352,26 @@ IPv6Address::IPv6Address()noexcept{
     m_addr.sin6_family=AF_INET6;
 }
 
-IPv6Address::IPv6Address(const uint8_t* addr,uint16_t port)noexcept{
+IPv6Address::IPv6Address(const uint8_t addr[16],uint16_t port)noexcept{
     ltob(addr,&m_addr.sin6_addr);
     m_addr.sin6_family=AF_INET6;
     m_addr.sin6_port=htons(port);
 }
 
-IPv6Address::IPv6Address(const std::string_view& addr,uint16_t port)noexcept{
+std::shared_ptr<IPv6Address> IPv6Address::GetAddress(const std::string_view& addr,uint16_t port)noexcept{
+    sockaddr_in6 m_addr;
     int ret=inet_pton(AF_INET6,addr.data(),&m_addr.sin6_addr.__in6_u);
     if(ret==0){
         LOG_ERROR(g_logger)<<"IPv6 address invalid";
+        return nullptr;
     }
     else if(ret==-1){
-        LOG_ERROR(g_logger)<<"Not IPv6 address";
+        LOG_ERROR(g_logger)<<"Not IPv6 address"<<" errono="<<errno<<": "<<strerror(errno);
+        return nullptr;
     }
     m_addr.sin6_family=AF_INET6;
     m_addr.sin6_port=htons(port);
+    return std::make_shared<IPv6Address>(m_addr);
 }
 
 const sockaddr* IPv6Address::getAddr()const{
@@ -255,6 +465,8 @@ UnixAddress::UnixAddress(const std::string_view& path){
     memcpy(&m_addr.sun_path,path.data(),path.size());
 }
 
+UnixAddress::UnixAddress(const sockaddr_un& addr):m_addr(addr){}
+
 const sockaddr* UnixAddress::getAddr()const{
     return reinterpret_cast<const sockaddr*>(&m_addr);
 }
@@ -276,6 +488,8 @@ void UnixAddress::insert(std::string& s)const{
 UnknowAddress::UnknowAddress(int family){
     m_addr.sa_family=family;
 }
+
+UnknowAddress::UnknowAddress(const sockaddr& addr):m_addr(addr){}
 
 const sockaddr* UnknowAddress::getAddr()const{
     return &m_addr;
