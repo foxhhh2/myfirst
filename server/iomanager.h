@@ -96,6 +96,11 @@ inline void SetNonblock(int fd){
     assert(!fcntl(fd,F_SETFL,flag|O_NONBLOCK));
 }
 
+inline void RmNonblock(int fd){
+    int flag=fcntl(fd,F_GETFL);
+    assert(!fcntl(fd,F_SETFL,flag&~O_NONBLOCK));
+}
+
 struct IOWaiter{
     int fd;
     IOManager::event ev;

@@ -1,0 +1,107 @@
+#pragma once
+
+#include <memory>
+#include <cstring>
+#include <sys/socket.h>
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include "address.h"
+#include "iomanager.h"
+
+namespace fox{
+
+class Socket:public std::enable_shared_from_this<Socket>{
+public:
+    Socket(const Socket& other)=delete;
+    Socket& operator=(const Socket& other)=delete;
+
+    Socket(int family,int type,int protocol=0);
+    ~Socket();
+
+    int64_t get_send_timeout();
+    bool set_send_timeout(int64_t send_timeout);
+    int64_t get_recv_timeout();
+    bool set_recv_timeout(int64_t send_timeout);
+    bool get_option(int level,int option,void* res,size_t& len);
+    template<typename T>
+    bool get_option(int level,int option,T& res){
+        size_t length=sizeof(T);
+        return get_option(level,option,&res,length);
+    }
+    bool set_option(int level,int option,const void* res,size_t len);
+    template<typename T>
+    bool set_option(int level,int option,const T& res){
+        size_t length=sizeof(T);
+        return set_option(level,option,&res,length);
+    }
+
+    std::shared_ptr<Socket> accept();
+    bool bind(const std::shared_ptr<Address> addr);
+    bool connect(const std::shared_ptr<Address> addr,int64_t timeout_ms=-1);
+    bool listen(int backlog=SOMAXCONN);
+    bool close();
+    
+    int send(const void* buf,size_t length,int flag=0);
+    int send(const iovec* buf,size_t length,int flag=0);
+    int send_to(const std::shared_ptr<Address> to,const void* buf,size_t length,int flag=0);
+    int send_to(const std::shared_ptr<Address> to,const iovec* buf,size_t length,int flag=0);
+    
+    int recv(char* buf,size_t length,int flag=0);
+    int recv(iovec* buf,size_t length,int flag=0);
+    int recv_from(std::shared_ptr<Address> from,char* buf,size_t length,int flag=0);
+    int recv_from(std::shared_ptr<Address> from,iovec* buf,size_t length,int flag=0);
+
+    std::shared_ptr<Address> remote_address();
+    std::shared_ptr<Address> local_address();
+    int family()const{return m_family;}
+    int type()const{return m_type;}
+    int protocol()const{return m_protocol;}
+    int socket_fd()const{return m_sockfd;}
+    int error();
+    std::string dump()const;
+
+    bool is_connected()const{return m_is_connected;}
+    bool is_valid()const{return m_sockfd>=0;}
+
+    bool cancel_read();
+    bool cancel_write();
+    bool cancel_accept();
+    bool cancel_all();
+
+    static std::shared_ptr<Socket> CreateTCP(std::shared_ptr<Address> address);
+
+private:
+    void init_sock();
+    bool new_sock();
+    bool init(int sockfd);
+
+    int m_sockfd=-1;
+    int m_family=AF_UNSPEC;
+    int m_type=SOCK_STREAM;
+    int m_protocol=0;
+    bool m_is_connected=false;
+
+    std::shared_ptr<Address> m_local_address;
+    std::shared_ptr<Address> m_remote_address;
+};
+
+enum{
+    IPv4=AF_INET,
+    IPv6=AF_INET6,
+    UNIX=AF_UNIX
+};
+
+enum{
+    TCP=SOCK_STREAM,
+    UDP=SOCK_DGRAM,
+};
+
+inline bool fd_closed(int fd){
+    int flag=fcntl(fd,F_GETFD);
+    if(flag==-1&&errno==EBADF){
+        return true;
+    }
+    return false;
+}
+    
+} // namespace fox
