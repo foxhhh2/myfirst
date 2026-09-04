@@ -5,7 +5,7 @@ namespace fox{
 
 static thread_local Thread* t_thread=nullptr;
 static thread_local std::string t_therad_name="UNKNOW";
-static thread_local std::shared_ptr<Logger> g_logger=LOGGER("system");
+static std::shared_ptr<Logger> g_logger=LOGGER("system");
 
 Thread* Thread::GetThis(){
     return t_thread;

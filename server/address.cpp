@@ -57,7 +57,7 @@ bool Address::GetDbAddress(std::vector<std::shared_ptr<Address>>& addrs,const st
     return true;
 }
 
-std::shared_ptr<Address> Address::GetDbAddress(const std::string_view& host,int family,int type,int protocol){
+std::shared_ptr<Address> Address::GetDbAddress(std::string_view host,int family,int type,int protocol){
     std::vector<std::shared_ptr<Address>> addrs;
     if(GetDbAddress(addrs,host,family,type,protocol)){
         return addrs[0];
@@ -65,7 +65,7 @@ std::shared_ptr<Address> Address::GetDbAddress(const std::string_view& host,int 
     return nullptr;
 }
 
-std::shared_ptr<IPAddress> Address::GetDbIPAddress(const std::string_view& host,int family,int type,int protocol){
+std::shared_ptr<IPAddress> Address::GetDbIPAddress(std::string_view host,int family,int type,int protocol){
     std::vector<std::shared_ptr<Address>> addrs;
     if(GetDbAddress(addrs,host,family,type,protocol)){
         for(auto& i:addrs){
@@ -188,7 +188,7 @@ bool Address::operator!=(const Address& rhs)const{
 }
 
 //========================= IPAddress ==============================
-std::shared_ptr<IPAddress> IPAddress::GetAddress(uint16_t port,const std::string_view& addr,int type){
+std::shared_ptr<IPAddress> IPAddress::GetAddress(uint16_t port,std::string_view addr,int type){
     // struct addrinfo{
     //     int ai_flags;			/* Input flags.  */
     //     int ai_family;		/* Protocol family for socket.  */
@@ -262,7 +262,7 @@ IPv4Address::IPv4Address(uint32_t addr,uint16_t port)noexcept{
     m_addr.sin_addr.s_addr=htonl(addr);
 }
 
-std::shared_ptr<IPv4Address> IPv4Address::GetAddress(uint16_t port,const std::string_view& addr)noexcept{
+std::shared_ptr<IPv4Address> IPv4Address::GetAddress(uint16_t port,std::string_view addr)noexcept{
     sockaddr_in m_addr{};
     int ret=inet_pton(AF_INET,addr.data(),&m_addr.sin_addr.s_addr);
     if(ret==0){
@@ -360,7 +360,7 @@ IPv6Address::IPv6Address(const uint8_t addr[16],uint16_t port)noexcept{
     m_addr.sin6_port=htons(port);
 }
 
-std::shared_ptr<IPv6Address> IPv6Address::GetAddress(uint16_t port,const std::string_view& addr)noexcept{
+std::shared_ptr<IPv6Address> IPv6Address::GetAddress(uint16_t port,std::string_view addr)noexcept{
     sockaddr_in6 m_addr{};
     int ret=inet_pton(AF_INET6,addr.data(),&m_addr.sin6_addr.__in6_u);
     if(ret==0){
@@ -454,7 +454,7 @@ UnixAddress::UnixAddress(){
     m_len=offsetof(sockaddr_un,sun_path)+MAX_PATH_LEN;
 }
 
-UnixAddress::UnixAddress(const std::string_view& path){
+UnixAddress::UnixAddress(std::string_view path){
     m_addr.sun_family=AF_UNIX;
     m_len=offsetof(sockaddr_un,sun_path)+path.size()+1;
 

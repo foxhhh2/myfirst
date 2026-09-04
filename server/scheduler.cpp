@@ -2,7 +2,6 @@
 #include <cstdint>
 #include "scheduler.h"
 #include "logdefine.h"
-#include "hook.h"
 
 namespace fox{
 
@@ -77,7 +76,6 @@ Task scheduler::idleLoop(){
 }
 
 void scheduler::run(){
-    set_hook_enable(true);
     SetThis(this);
     // 每个调度线程各自持有自己的 idle 协程（避免多线程共用同一个协程）
     Task idleTask=idleLoop();

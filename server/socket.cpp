@@ -6,7 +6,7 @@
 
 namespace fox{
 
-static auto g_logger=LOGGER("system");
+static std::shared_ptr<Logger> g_logger=LOGGER("system");
 
 Socket::Socket(int family,int type,int protocol):m_family(family),m_type(type),m_protocol(protocol){}
 
@@ -221,7 +221,7 @@ int Socket::send_to(const std::shared_ptr<Address> to,const iovec* buf,size_t le
         msghdr msg{};
         msg.msg_iov=(iovec*)buf;
         msg.msg_iovlen=length;
-        msg.msg_name=(void*)to->getAddr();
+        msg.msg_name=(void*)(to->getAddr());
         msg.msg_namelen=to->getAddrLen();
         return ::sendmsg(m_sockfd,&msg,flag);
     }
@@ -258,7 +258,7 @@ int Socket::recv_from(std::shared_ptr<Address> from,iovec* buf,size_t length,int
         msghdr msg{};
         msg.msg_iov=(iovec*)buf;
         msg.msg_iovlen=length;
-        msg.msg_name=(void*)from->getAddr();
+        msg.msg_name=(void*)(from->getAddr());
         msg.msg_namelen=from->getAddrLen();
         return ::recvmsg(m_sockfd,&msg,flag);
     }
@@ -358,19 +358,31 @@ std::string Socket::dump()const{
 }
 
 bool Socket::cancel_read(){
-    return IOManager::GetThis()->cancelEvent(m_sockfd,IOManager::READ);
+    if(auto iom=IOManager::GetThis();iom){
+        return iom->cancelEvent(m_sockfd,IOManager::READ);
+    }
+    return false;
 }
 
 bool Socket::cancel_write(){
-    return IOManager::GetThis()->cancelEvent(m_sockfd,IOManager::WRITE);
+    if(auto iom=IOManager::GetThis();iom){
+        return iom->cancelEvent(m_sockfd,IOManager::WRITE);
+    }
+    return false;
 }
 
 bool Socket::cancel_accept(){
-    return IOManager::GetThis()->cancelEvent(m_sockfd,IOManager::READ);
+    if(auto iom=IOManager::GetThis();iom){
+        return iom->cancelEvent(m_sockfd,IOManager::READ);
+    }
+    return false;
 }
 
 bool Socket::cancel_all(){
-    return IOManager::GetThis()->cancelAll(m_sockfd);
+    if(auto iom=IOManager::GetThis();iom){
+        return iom->cancelAll(m_sockfd);
+    }
+    return false;
 }
 
 } // namespace fox

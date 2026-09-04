@@ -68,8 +68,6 @@ public:
     bool cancel_accept();
     bool cancel_all();
 
-    static std::shared_ptr<Socket> CreateTCP(std::shared_ptr<Address> address);
-
 private:
     void init_sock();
     bool new_sock();

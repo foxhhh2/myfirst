@@ -30,8 +30,8 @@ public:
     bool operator!=(const Address& rhs)const;
 
     static bool GetDbAddress(std::vector<std::shared_ptr<Address>>& addrs,const std::string_view& host,int family=AF_UNSPEC,int type=0,int protocol=0);
-    static std::shared_ptr<Address> GetDbAddress(const std::string_view& host,int family=AF_UNSPEC,int type=0,int protocol=0);
-    static std::shared_ptr<class IPAddress> GetDbIPAddress(const std::string_view& host,int family=AF_UNSPEC,int type=0,int protocol=0);
+    static std::shared_ptr<Address> GetDbAddress(std::string_view host,int family=AF_UNSPEC,int type=0,int protocol=0);
+    static std::shared_ptr<class IPAddress> GetDbIPAddress(std::string_view host,int family=AF_UNSPEC,int type=0,int protocol=0);
 
     static bool GetInterFaceAddress(std::multimap<std::string,std::pair<std::shared_ptr<Address>,int>>& addrs,int family=AF_UNSPEC);
     static bool GetInterFaceAddress(std::vector<std::pair<std::shared_ptr<Address>,int>>& addrs,const std::string_view& iface,int family=AF_UNSPEC);
@@ -48,7 +48,7 @@ public:
     virtual uint16_t getPort()const=0;
     virtual void setPort(uint16_t port)=0;
 
-    static std::shared_ptr<IPAddress> GetAddress(uint16_t port,const std::string_view& addr,int type);
+    static std::shared_ptr<IPAddress> GetAddress(uint16_t port,std::string_view addr,int type);
     // static int CountPrefix(uint32_t netmask);
     template<std::unsigned_integral T>
     static int CountPrefix(T netmask){
@@ -59,7 +59,7 @@ public:
         return res;
     }
     template<std::unsigned_integral T>
-    static int CountPrefix(const std::span<T>& netmask){
+    static int CountPrefix(std::span<T> netmask){
         int n=netmask.size(),length=128/n;
         for(int i=0;i<n;i++){
             if(static_cast<T>(~netmask[i])){
@@ -88,7 +88,7 @@ public:
     void setPort(uint16_t port)override;
 
     static uint32_t Mask(int prefix);
-    static std::shared_ptr<IPv4Address> GetAddress(uint16_t port=0,const std::string_view& addr="0.0.0.0")noexcept;
+    static std::shared_ptr<IPv4Address> GetAddress(uint16_t port=0,std::string_view addr="0.0.0.0")noexcept;
 
 private:
     sockaddr_in m_addr{};
@@ -113,7 +113,7 @@ public:
 
     static void ltob(const uint8_t* little,in6_addr* big);
     static void Mask(int prefix,uint8_t* ip);
-    static std::shared_ptr<IPv6Address> GetAddress(uint16_t port=0,const std::string_view& addr="::")noexcept;
+    static std::shared_ptr<IPv6Address> GetAddress(uint16_t port=0,std::string_view addr="::")noexcept;
 
 private:
     sockaddr_in6 m_addr{};
@@ -122,7 +122,7 @@ private:
 class UnixAddress:public Address{
 public:
     UnixAddress();
-    UnixAddress(const std::string_view& path);
+    UnixAddress(std::string_view path);
     UnixAddress(const sockaddr_un& addr);
 
     const sockaddr* getAddr()const override;
