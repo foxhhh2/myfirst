@@ -10,12 +10,14 @@
 #include <memory>
 #include <stdint.h>
 #include <boost/lexical_cast.hpp>
+#include <llhttp.h>
 
 
 namespace fox{
 namespace http{
 
 /* Status Codes */
+#undef HTTP_STATUS_MAP
 #define HTTP_STATUS_MAP(XX)                                                   \
     XX(100, CONTINUE,                        Continue)                        \
     XX(101, SWITCHING_PROTOCOLS,             Switching Protocols)             \
@@ -86,6 +88,7 @@ enum class HttpStatus:uint16_t{
 
 
 /* Request Methods */
+#undef HTTP_METHOD_MAP
 #define HTTP_METHOD_MAP(XX)           \
     XX(0,  DELETE,      DELETE)       \
     XX(1,  GET,         GET)          \
@@ -138,10 +141,10 @@ enum class HttpMethod:uint8_t{
 };
 
 HttpMethod StringToMethod(std::string_view meth);
-char* MethodToChars(const HttpMethod meth);
+const char* MethodToChars(const HttpMethod meth);
 std::string MethodToString(const HttpMethod meth);
 HttpStatus StringToStatus(std::string_view sta);
-char* StatusToChars(const HttpStatus sta);
+const char* StatusToChars(const HttpStatus sta);
 std::string StatusToString(const HttpStatus sta);
 
 struct CaseInsensitiveLess{
@@ -164,20 +167,20 @@ public:
     std::ostream& dump(std::ostream& os);
     friend std::ostream& operator<<(std::ostream& os,HttpRequest& hr);
     std::string MethodToString();
-    std::string StatusToString();
 
-    HttpStatus status()const{return m_status;}
     HttpMethod method()const{return m_method;}
     uint8_t version()const{return m_version;}
+    bool is_close()const{return m_close;}
     const std::string& path()const{return m_path;}
     const std::string& query()const{return m_query;}
+    const std::string& fragment()const{return m_fragment;}
     const std::string& body()const{return m_body;}
     const MapType& headers()const{return m_headers;}
     const MapType& params()const{return m_params;}
     const MapType& cookie()const{return m_cookies;}
-    void status(HttpStatus stu){m_status=stu;}
     void method(HttpMethod meth){m_method=meth;}
     void version(uint8_t _version){m_version=_version;}
+    void set_close(bool _close){m_close=_close;}
     void path(std::string_view _path){m_path=_path;}
     void query(std::string_view _query){m_query=_query;}
     void fragment(std::string_view _fragment){m_fragment=_fragment;}
@@ -251,7 +254,6 @@ private:
         return def;
     }
 
-    HttpStatus m_status;
     HttpMethod m_method;
     uint8_t m_version;
     bool m_close;
@@ -266,6 +268,88 @@ private:
     MapType m_cookies;
 };
 inline std::ostream& operator<<(std::ostream& os,const HttpRequest& hr);
+
+class HttpResponse{
+public:
+    using MapType=std::map<std::string,std::string,CaseInsensitiveLess>;
+    HttpResponse(uint8_t v=0x11,bool close=true);
+    
+    //HTTP/1.1 200 OK
+    //connection: close
+    //headers...
+    //
+    //...
+    std::ostream& dump(std::ostream& os);
+    friend std::ostream& operator<<(std::ostream& os,HttpResponse& hr);
+    std::string StatusToString();
+
+    HttpStatus status()const{return m_status;}
+    uint8_t version()const{return m_version;}
+    bool is_close()const{return m_close;}
+    const std::string& body()const{return m_body;}
+    const std::string& reason()const{return m_reason;}
+    const MapType& headers()const{return m_headers;}
+    void status(HttpStatus _status){m_status=_status;}
+    void version(uint8_t _version){m_version=_version;}
+    void set_close(bool close){m_close=close;}
+    void body(std::string_view _body){m_body=_body;}
+    void reason(std::string_view _reason){m_reason=_reason;}
+    void header(const MapType& _headers){m_headers=_headers;}
+
+    std::string get_header(const std::string& key,const std::string& def="")const;
+    void set_header(const std::string& key,const std::string& value);
+    void del_header(const std::string& key);
+    bool has_header(const std::string& key,std::string* value=nullptr)const;
+
+    template<class T>
+    bool header_as(const std::string& key,T& val){
+        return get_as(m_headers,key,val);
+    }
+
+    template<class T>
+    T get_header_as(const std::string& key,const T& def=T()){
+        return ret_get_as(m_headers,key,def);
+    }
+
+private:
+    template<class T>
+    bool get_as(const MapType& m,const std::string& key,T& val){
+        auto it=m.find(key);
+        if(it==m.end()){
+            return false;
+        }
+        try{
+            val=boost::lexical_cast<T>(it->second);
+            return true;
+        }
+        catch(...){}
+        return false;
+    }
+    template<class T>
+    T ret_get_as(const MapType& m,const std::string&  key,const T& def=T()){
+        auto it=m.find(key);
+        if(it==m.end()){
+            return def;
+        }
+        try{
+            return boost::lexical_cast<T>(it->second);
+        }
+        catch(...){}
+        return def;
+    }
+
+    HttpStatus m_status;
+    uint8_t m_version;
+    bool m_close;
+
+    std::string m_body;
+    std::string m_reason;
+
+    MapType m_headers;
+};
+std::ostream& operator<<(std::ostream& os,HttpResponse& hr);
+
+
 
 } // namespace http
 } // namespace fox

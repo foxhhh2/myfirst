@@ -3,9 +3,10 @@
 namespace fox{
 namespace http{
 
-HttpRequest::HttpRequest(uint8_t v,bool close):m_method(HttpMethod::GET),m_version(v),m_close(close){}
+//========================== HttpRequest =====================================
+HttpRequest::HttpRequest(uint8_t v,bool close):m_method(HttpMethod::GET),m_version(v),m_close(close),m_path("/"){}
 
-std::string HttpRequest::get_header(const std::string& key,const std::string& def="")const{
+std::string HttpRequest::get_header(const std::string& key,const std::string& def)const{
     auto it=m_headers.find(key);
     if(it!=m_headers.end()){
         return it->second;
@@ -13,7 +14,7 @@ std::string HttpRequest::get_header(const std::string& key,const std::string& de
     return def;
 }
 
-std::string HttpRequest::get_param(const std::string& key,const std::string& def="")const{
+std::string HttpRequest::get_param(const std::string& key,const std::string& def)const{
     auto it=m_params.find(key);
     if(it!=m_params.end()){
         return it->second;
@@ -21,7 +22,7 @@ std::string HttpRequest::get_param(const std::string& key,const std::string& def
     return def;
 }
 
-std::string HttpRequest::get_cookie(const std::string& key,const std::string& def="")const{
+std::string HttpRequest::get_cookie(const std::string& key,const std::string& def)const{
     auto it=m_cookies.find(key);
     if(it!=m_cookies.end()){
         return it->second;
@@ -53,7 +54,7 @@ void HttpRequest::del_cookie(const std::string& key){
     m_cookies.erase(key);
 }
 
-bool HttpRequest::has_header(const std::string& key,std::string* value=nullptr)const{
+bool HttpRequest::has_header(const std::string& key,std::string* value)const{
     auto it=m_headers.find(key);
     if(it!=m_headers.end()){
         if(value){
@@ -64,7 +65,7 @@ bool HttpRequest::has_header(const std::string& key,std::string* value=nullptr)c
     return false;
 }
 
-bool HttpRequest::has_param(const std::string& key,std::string* value=nullptr)const{
+bool HttpRequest::has_param(const std::string& key,std::string* value)const{
     auto it=m_params.find(key);
     if(it!=m_params.end()){
         if(value){
@@ -75,7 +76,7 @@ bool HttpRequest::has_param(const std::string& key,std::string* value=nullptr)co
     return false;
 }
 
-bool HttpRequest::has_cookie(const std::string& key,std::string* value=nullptr)const{
+bool HttpRequest::has_cookie(const std::string& key,std::string* value)const{
     auto it=m_cookies.find(key);
     if(it!=m_cookies.end()){
         if(value){
@@ -96,7 +97,7 @@ HttpMethod StringToMethod(std::string_view meth){
     return HttpMethod::UNKNOW;
 }
 
-char* MethodToChars(const HttpMethod meth){
+const char* MethodToChars(const HttpMethod meth){
     switch(meth){
 #define XX(num,name,string)\
     case HttpMethod::name:\
@@ -130,7 +131,7 @@ HttpStatus StringToStatus(std::string_view sta){
     return HttpStatus::UNKNOW;
 }
 
-char* StatusToChars(const HttpStatus sta){
+const char* StatusToChars(const HttpStatus sta){
     switch(sta){
 #define XX(num,name,string)\
     case HttpStatus::name:\
@@ -180,7 +181,58 @@ std::string HttpRequest::MethodToString(){
     return fox::http::MethodToString(m_method);
 }
 
-std::string HttpRequest::StatusToString(){
+//========================== HttpResponse =====================================
+HttpResponse::HttpResponse(uint8_t v,bool close):m_status(HttpStatus::OK),m_version(v),m_close(close){}
+
+std::string HttpResponse::get_header(const std::string& key,const std::string& def)const{
+    auto it=m_headers.find(key);
+    if(it!=m_headers.end()){
+        return it->second;
+    }
+    return def;
+}
+
+void HttpResponse::set_header(const std::string& key,const std::string& value){
+    m_headers[key]=value;
+}
+
+void HttpResponse::del_header(const std::string& key){
+    m_headers.erase(key);
+}
+
+bool HttpResponse::has_header(const std::string& key,std::string* value)const{
+    auto it=m_headers.find(key);
+    if(it!=m_headers.end()){
+        if(value){
+            *value=it->second;
+        }
+        return true;
+    }
+    return false;
+}
+
+std::ostream& HttpResponse::dump(std::ostream& os){
+    os<<"HTTP/"<<(m_version>>4)<<'.'<<(m_version&0x0f)
+        <<' '<<(uint16_t)m_status
+        <<' '<<(m_reason.empty() ? fox::http::StatusToChars(m_status):m_reason)<<"\r\n"
+        <<"connection: "<<(m_close ? "close":"keep-alive")<<"\r\n";
+    for(auto& i:m_headers){
+        if(strcasecmp(i.first.c_str(),"connection")!=0){
+            os<<i.first<<": "<<i.second<<"\r\n";
+        }
+    }
+    if(!m_body.empty()){
+        os<<"content-length: "<<m_body.size()<<"\r\n";
+    }
+    os<<"\r\n"<<m_body;
+    return os;
+}
+
+std::ostream& operator<<(std::ostream& os,HttpResponse& hr){
+    return hr.dump(os);
+}
+
+std::string HttpResponse::StatusToString(){
     return fox::http::StatusToString(m_status);
 }
 
