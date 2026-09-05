@@ -1,6 +1,6 @@
 #pragma once
 
-#include "logdefine.h"
+#include "server/logdefine.h"
 
 #if defined __GNUC__ || defined __llvm__
 #define FOX_LIKELY(x)       __builtin_expect(!!(x),1)

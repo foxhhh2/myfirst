@@ -1,5 +1,5 @@
-#include "thread.h"
-#include "log.h"
+#include "server/thread.h"
+#include "server/log.h"
 
 namespace fox{
 

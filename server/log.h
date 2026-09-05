@@ -1,9 +1,9 @@
 #pragma once
 
-#include "appender.h"
-#include "logevent.h"
-#include "formatter.h"
-#include "loglevel.h"
-#include "logstream.h"
-#include "logger.h"
-#include "logconf.h"
+#include "server/appender.h"
+#include "server/logevent.h"
+#include "server/formatter.h"
+#include "server/loglevel.h"
+#include "server/logstream.h"
+#include "server/logger.h"
+#include "server/logconf.h"

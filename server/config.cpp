@@ -1,7 +1,7 @@
 #include <list>
 #include <sstream>
 #include <yaml-cpp/yaml.h>
-#include "config.h"
+#include "server/config.h"
 
 namespace fox{
 

@@ -5,8 +5,8 @@
 #include <stdint.h>
 #include <sys/syscall.h>
 #include <unistd.h>
-#include "loglevel.h"
-#include "coroutine.h"
+#include "server/loglevel.h"
+#include "server/coroutine.h"
 
 namespace fox{
 

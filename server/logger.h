@@ -4,9 +4,9 @@
 #include <list>
 #include <memory>
 #include <unordered_map>
-#include "appender.h"
-#include "loglevel.h"
-#include "logevent.h"
+#include "server/appender.h"
+#include "server/loglevel.h"
+#include "server/logevent.h"
 
 namespace fox{
 

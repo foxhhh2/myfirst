@@ -1,8 +1,8 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
-#include "socket.h"
-#include "logdefine.h"
-#include "macro.h"
+#include "server/socket.h"
+#include "server/logdefine.h"
+#include "server/macro.h"
 
 namespace fox{
 

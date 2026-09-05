@@ -1,4 +1,4 @@
-#include "bytearray.h"
+#include "server/bytearray.h"
 
 namespace fox{
 

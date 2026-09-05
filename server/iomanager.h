@@ -8,7 +8,7 @@
 #include <atomic>
 #include <fcntl.h>
 #include <assert.h>
-#include "scheduler.h"
+#include "server/scheduler.h"
 
 namespace fox{
 

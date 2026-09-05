@@ -3,8 +3,8 @@
 #include <memory>
 #include <mutex>
 #include <fstream>
-#include "logevent.h"
-#include "formatter.h"
+#include "server/logevent.h"
+#include "server/formatter.h"
 
 namespace fox{
 

@@ -1,4 +1,4 @@
-#include "logconf.h"
+#include "server/logconf.h"
 
 namespace fox{
 

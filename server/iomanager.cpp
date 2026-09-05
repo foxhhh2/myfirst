@@ -7,8 +7,8 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
-#include "iomanager.h"
-#include "logdefine.h"
+#include "server/iomanager.h"
+#include "server/logdefine.h"
 
 namespace fox{
 

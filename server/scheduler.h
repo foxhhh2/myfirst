@@ -9,8 +9,8 @@
 #include <memory>
 #include <chrono>
 #include <string>
-#include "coroutine.h"
-#include "thread.h"
+#include "server/coroutine.h"
+#include "server/thread.h"
 
 namespace fox{
 

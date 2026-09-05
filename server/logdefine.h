@@ -1,8 +1,8 @@
 #pragma once
 
 #include <stdarg.h>
-#include "logstream.h"
-#include "logger.h"
+#include "server/logstream.h"
+#include "server/logger.h"
 
 namespace fox{
 

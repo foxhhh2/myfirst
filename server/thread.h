@@ -5,7 +5,7 @@
 #include <memory>
 #include <functional>
 #include <semaphore>
-#include "log.h"
+#include "server/log.h"
 
 namespace fox{
 

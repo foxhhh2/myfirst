@@ -15,7 +15,7 @@
 #include <type_traits>
 #include <cctype>
 #include <yaml-cpp/yaml.h>
-#include "logdefine.h"
+#include "server/logdefine.h"
 
 namespace fox{
 

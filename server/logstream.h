@@ -1,7 +1,7 @@
 #pragma once
 
-#include "logger.h"
-#include "loglevel.h"
+#include "server/logger.h"
+#include "server/loglevel.h"
 #include <memory>
 #include <sstream>
 

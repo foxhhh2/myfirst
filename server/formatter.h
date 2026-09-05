@@ -2,7 +2,7 @@
 
 #include <iostream>
 #include <vector>
-#include "logevent.h"
+#include "server/logevent.h"
 
 namespace fox{
 

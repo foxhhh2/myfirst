@@ -5,8 +5,8 @@
 #include <format>
 #include <netdb.h>
 #include <ifaddrs.h>
-#include "address.h"
-#include "logdefine.h"
+#include "server/address.h"
+#include "server/logdefine.h"
 
 namespace fox{
 
