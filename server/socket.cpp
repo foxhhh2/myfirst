@@ -8,6 +8,14 @@ namespace fox{
 
 static std::shared_ptr<Logger> g_logger=LOGGER("system");
 
+std::shared_ptr<Socket> Socket::GetTCP(int family){
+    return std::make_shared<Socket>(family,TCP);
+}
+
+std::shared_ptr<Socket> Socket::GetUDP(int family){
+    return std::make_shared<Socket>(family,UDP);
+}
+
 Socket::Socket(int family,int type,int protocol):m_family(family),m_type(type),m_protocol(protocol){}
 
 Socket::~Socket(){
@@ -20,6 +28,7 @@ void Socket::init_sock(){
     if(m_type==SOCK_STREAM){
         setsockopt(m_sockfd,IPPROTO_TCP,TCP_NODELAY,&opt,sizeof(opt));
     }
+    SetNonblock(m_sockfd);
 }
 
 bool Socket::new_sock(){
@@ -35,10 +44,10 @@ bool Socket::new_sock(){
 bool Socket::init(int sockfd){
     int type;
     socklen_t len=sizeof(type);
-    if(getsockopt(sockfd,SOL_SOCKET,SO_TYPE,&type,&len)||fd_closed(sockfd)){
+    if(getsockopt(sockfd,SOL_SOCKET,SO_TYPE,&type,&len)||fd_closed(sockfd))[[unlikely]]{
         return false;
     }
-    m_family=sockfd;
+    m_sockfd=sockfd;
     m_is_connected=true;
     remote_address();
     local_address();
@@ -84,7 +93,7 @@ bool Socket::set_option(int level,int option,const void* res,size_t len){
 
 std::shared_ptr<Socket> Socket::accept(){
     if(m_sockfd<0){
-        if(!new_sock())[[unlikely]]{
+        if(!new_sock()){
             return nullptr;
         }
     }
@@ -92,7 +101,9 @@ std::shared_ptr<Socket> Socket::accept(){
     socklen_t len;
     int accfd=::accept(m_sockfd,nullptr,nullptr);
     if(accfd<0){
-        LOG_FMT_ERROR(g_logger,"accept(%d,nullptr,nullptr) errno=%d: %s",m_sockfd,errno,strerror(errno));
+        if(errno!=EAGAIN&&errno!=EWOULDBLOCK){
+            LOG_FMT_ERROR(g_logger,"accept(%d,nullptr,nullptr) errno=%d: %s",m_sockfd,errno,strerror(errno));
+        }
         return nullptr;
     }
     std::shared_ptr<Socket> new_sock=std::make_shared<Socket>(m_family,m_type,m_protocol);
@@ -340,21 +351,24 @@ int Socket::error(){
     return error;
 }
 
-std::string Socket::dump()const{
-    std::string s;
-    (s+="[sockfd=")+=std::to_string(m_sockfd);
-    (s+=" is_connected=")+=m_is_connected ? "true":"false";
-    (s+=" family=")+=std::to_string(m_family);
-    (s+=" type=")+=std::to_string(m_type);
-    (s+=" protocol=")+=std::to_string(m_protocol);
+std::ostream& Socket::dump(std::ostream& os) const{
+    os<<"[sockfd="<<m_sockfd
+        <<" is_connected="<<(m_is_connected ? "true":"false")
+        <<" family="<<m_family
+        <<" type="<<m_type
+        <<" protocol="<<m_protocol;
     if(m_local_address){
-        (s+=" local_address=")+=m_local_address->toString();
+        os<<" local_address="<<m_local_address->toString();
     }
     if(m_remote_address){
-        (s+=" remote_address=")+=m_remote_address->toString();
+        os<<" local_address="<<m_remote_address->toString();
     }
-    s+=']';
-    return s;
+    os<<']';
+    return os;
+}
+
+std::ostream& operator<<(std::ostream& os,const Socket& sock){
+    return sock.dump(os);
 }
 
 bool Socket::cancel_read(){

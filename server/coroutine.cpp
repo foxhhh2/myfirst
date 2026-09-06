@@ -27,9 +27,11 @@ void Task::promise_type::unhandled_exception()noexcept{
     static auto g_logger=LOGGER("system");
     try {
         std::rethrow_exception(std::current_exception());
-    } catch (const std::exception& e) {
+    }
+    catch (const std::exception& e){
         LOG_ERROR(g_logger) << "coroutine unhandled exception: " << e.what();
-    } catch (...) {
+    }
+    catch (...){
         LOG_ERROR(g_logger) << "coroutine unhandled unknown exception";
     }
 }

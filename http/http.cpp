@@ -155,7 +155,7 @@ std::string StatusToString(const HttpStatus sta){
     }
 }
 
-std::ostream& HttpRequest::dump(std::ostream& os){
+std::ostream& HttpRequest::dump(std::ostream& os)const{
     os<<MethodToChars(m_method)<<' '<<m_path
         <<(m_query.empty() ? "":"?")<<m_query
         <<(m_fragment.empty() ? "":"#")<<m_fragment
@@ -173,7 +173,7 @@ std::ostream& HttpRequest::dump(std::ostream& os){
     return os;
 }
 
-std::ostream& operator<<(std::ostream& os,HttpRequest& hr){
+std::ostream& operator<<(std::ostream& os,const HttpRequest& hr){
     return hr.dump(os);
 }
 
@@ -211,7 +211,7 @@ bool HttpResponse::has_header(const std::string& key,std::string* value)const{
     return false;
 }
 
-std::ostream& HttpResponse::dump(std::ostream& os){
+std::ostream& HttpResponse::dump(std::ostream& os)const{
     os<<"HTTP/"<<(m_version>>4)<<'.'<<(m_version&0x0f)
         <<' '<<(uint16_t)m_status
         <<' '<<(m_reason.empty() ? fox::http::StatusToChars(m_status):m_reason)<<"\r\n"
@@ -228,7 +228,7 @@ std::ostream& HttpResponse::dump(std::ostream& os){
     return os;
 }
 
-std::ostream& operator<<(std::ostream& os,HttpResponse& hr){
+std::ostream& operator<<(std::ostream& os,const HttpResponse& hr){
     return hr.dump(os);
 }
 

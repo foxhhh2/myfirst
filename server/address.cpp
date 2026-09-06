@@ -156,10 +156,15 @@ int Address::getFamily()const{
     return getAddr()->sa_family;
 }
 
-std::string Address::toString(){
+std::string Address::toString()const{
     std::string s;
     insert(s);
     return s;
+}
+
+std::ostream& operator<<(std::ostream& os,const Address& addr){
+    os<<addr.toString();
+    return os;
 }
 
 bool Address::operator<(const Address& rhs)const{
@@ -211,8 +216,9 @@ std::shared_ptr<IPAddress> IPAddress::GetAddress(uint16_t port,std::string_view 
         LOG_ERROR(g_logger)<<"address parse failed: "<<gai_strerror(ret);
         return nullptr;
     }
+    auto ret_addr=std::dynamic_pointer_cast<IPAddress>(Address::GetAddress(*req->ai_addr));
     freeaddrinfo(req);
-    return std::dynamic_pointer_cast<IPAddress>(Address::GetAddress(*req->ai_addr));
+    return ret_addr;
 }
 
 // 二分
@@ -448,6 +454,10 @@ void IPv6Address::setPort(uint16_t port){
 
 //============================ UnixAddress ============================
 static const size_t MAX_PATH_LEN=sizeof(((sockaddr_un*)0)->sun_path)-1;
+
+std::shared_ptr<UnixAddress> UnixAddress::GetAddress(std::string_view path){
+    return std::make_shared<UnixAddress>(path);
+}
 
 UnixAddress::UnixAddress(){
     m_addr.sun_family=AF_UNIX;

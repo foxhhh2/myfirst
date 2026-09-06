@@ -54,6 +54,11 @@ IOManager::~IOManager(){
 }
 
 int IOManager::addEvent(int fd,event ev,std::function<void()> cb){
+    if(fd<0){
+        LOG_ERROR(g_logger)<<"IOManager::addEvent: fd="<<fd<<"<0";
+        return false;
+    }
+
     std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
     if(m_fdcontexts.size()<=fd){
         sh_lock.unlock();
@@ -62,14 +67,15 @@ int IOManager::addEvent(int fd,event ev,std::function<void()> cb){
     else{
         sh_lock.unlock();
     }
-
-    std::unique_lock<std::shared_mutex> uq_lock(m_mtx);
+    sh_lock.lock();
     FdContext* fd_ctx=m_fdcontexts[fd];
     if(fd_ctx->ev&ev){
         LOG_ERROR(g_logger)<<"addEvent assert fd="<<fd<<" event="<<ev<<" context.event="<<m_fdcontexts[fd]->ev;
-        assert(!(fd_ctx->ev&ev));
+        return 1;
     }
+    sh_lock.unlock();
     
+    std::unique_lock<std::shared_mutex> uq_lock(m_mtx);
     int op=fd_ctx->ev ? EPOLL_CTL_MOD:EPOLL_CTL_ADD;
     epoll_event evt;
     memset(&evt,0,sizeof(epoll_event));
@@ -82,24 +88,44 @@ int IOManager::addEvent(int fd,event ev,std::function<void()> cb){
     }
 
     fd_ctx->ev=static_cast<event>(ev|fd_ctx->ev);
-    FdContext::EventContext& ev_ctx=fd_ctx->getEventContext(ev);
-    assert(!ev_ctx.cb&&!ev_ctx.co&&!ev_ctx.sch);
-    ev_ctx.sch=this;   // 事件归属的调度器就是本 IOManager（调用方线程未必已 SetThis）
-    if(cb){
-        ev_ctx.cb.swap(cb);
-    }
-    else{
-        if(auto co=coroutine::GetThis()){
-            ev_ctx.co=co->shared_from_this();
+    FdContext::EventContext* ev_ctx=nullptr;
+    if(ev&READ){
+        FdContext::EventContext* ev_ctx=fd_ctx->getEventContext(READ);
+        ev_ctx->sch=this;   // 事件归属的调度器就是本 IOManager（调用方线程未必已 SetThis）
+        if(cb){
+            ev_ctx->cb.swap(cb);
         }
+        else{
+            if(auto co=coroutine::GetThis()){
+                ev_ctx->co=co->shared_from_this();
+            }
+        }
+        m_pendingEventCount++;
     }
-    m_pendingEventCount++;
-
+    if(ev&WRITE){
+        FdContext::EventContext* ev_ctx=fd_ctx->getEventContext(WRITE);
+        ev_ctx->sch=this;   // 事件归属的调度器就是本 IOManager（调用方线程未必已 SetThis）
+        if(cb){
+            ev_ctx->cb.swap(cb);
+        }
+        else{
+            if(auto co=coroutine::GetThis()){
+                ev_ctx->co=co->shared_from_this();
+            }
+        }
+        m_pendingEventCount++;
+    }
+    
     tickle();   // 唤醒可能正阻塞在 epoll_wait 的 idle 线程，让它注意到新注册的 fd
     return 0;
 }
 
 bool IOManager::delEvent(int fd,event ev){
+    if(fd<0){
+        LOG_ERROR(g_logger)<<"IOManager::delEvent: fd="<<fd<<"<0";
+        return false;
+    }
+
     std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
     if(m_fdcontexts.size()<=fd){
         return false;
@@ -124,19 +150,24 @@ bool IOManager::delEvent(int fd,event ev){
 
     fd_ctx->ev=new_ev;
     if(fd_ctx->ev&READ&ev){
-        FdContext::EventContext& ev_ctx=fd_ctx->getEventContext(READ);
-        fd_ctx->resetEventContext(ev_ctx);
+        FdContext::EventContext* ev_ctx=fd_ctx->getEventContext(READ);
+        fd_ctx->resetEventContext(*ev_ctx);
         m_pendingEventCount--;
     }
     if(fd_ctx->ev&WRITE&ev){
-        FdContext::EventContext& ev_ctx=fd_ctx->getEventContext(WRITE);
-        fd_ctx->resetEventContext(ev_ctx);
+        FdContext::EventContext* ev_ctx=fd_ctx->getEventContext(WRITE);
+        fd_ctx->resetEventContext(*ev_ctx);
         m_pendingEventCount--;
     };
     return true;
 }
 
 bool IOManager::cancelEvent(int fd,event ev){
+    if(fd<0){
+        LOG_ERROR(g_logger)<<"IOManager::cancelEvent: fd="<<fd<<"<0";
+        return false;
+    }
+
     std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
     if(m_fdcontexts.size()<=fd){
         return false;
@@ -171,6 +202,11 @@ bool IOManager::cancelEvent(int fd,event ev){
 }
 
 bool IOManager::cancelAll(int fd){
+    if(fd<0){
+        LOG_ERROR(g_logger)<<"IOManager::cancelAll: fd="<<fd<<"<0";
+        return false;
+    }
+
     std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
     if(m_fdcontexts.size()<=fd){
         return false;

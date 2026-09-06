@@ -67,6 +67,4 @@ struct LogIniter{
     LogIniter();
 };
 
-inline LogIniter __log_init;
-
 } // namespace fox

@@ -58,7 +58,8 @@ public:
     int protocol()const{return m_protocol;}
     int socket_fd()const{return m_sockfd;}
     int error();
-    std::string dump()const;
+    std::ostream& dump(std::ostream& os) const;
+    friend std::ostream& operator<<(std::ostream& os,const Socket& sock);
 
     bool is_connected()const{return m_is_connected;}
     bool is_valid()const{return m_sockfd>=0;}
@@ -68,20 +69,24 @@ public:
     bool cancel_accept();
     bool cancel_all();
 
+    static std::shared_ptr<Socket> GetTCP(int family);
+    static std::shared_ptr<Socket> GetUDP(int family);
+
 private:
     void init_sock();
     bool new_sock();
     bool init(int sockfd);
 
     int m_sockfd=-1;
-    int m_family=AF_UNSPEC;
-    int m_type=SOCK_STREAM;
-    int m_protocol=0;
+    int m_family;
+    int m_type;
+    int m_protocol;
     bool m_is_connected=false;
 
     std::shared_ptr<Address> m_local_address;
     std::shared_ptr<Address> m_remote_address;
 };
+std::ostream& operator<<(std::ostream& os,const Socket& sock);
 
 enum{
     IPv4=AF_INET,

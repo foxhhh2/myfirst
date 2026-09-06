@@ -24,7 +24,8 @@ public:
     virtual socklen_t getAddrLen()const=0;
     virtual void insert(std::string& s)const=0;
 
-    std::string toString();
+    std::string toString()const;
+    friend std::ostream& operator<<(std::ostream& os,const Address& addr);
     bool operator<(const Address& rhs)const;
     bool operator==(const Address& rhs)const;
     bool operator!=(const Address& rhs)const;
@@ -48,6 +49,7 @@ public:
     virtual uint16_t getPort()const=0;
     virtual void setPort(uint16_t port)=0;
 
+    //can not parse domain name
     static std::shared_ptr<IPAddress> GetAddress(uint16_t port,std::string_view addr,int type);
     // static int CountPrefix(uint32_t netmask);
     template<std::unsigned_integral T>
@@ -130,6 +132,8 @@ public:
     void setAddrLen(socklen_t len){m_len=len;}
     void insert(std::string& s)const override;
 
+    static std::shared_ptr<UnixAddress> GetAddress(std::string_view path);
+
 private:
     sockaddr_un m_addr{};
     socklen_t m_len=0;
@@ -147,5 +151,7 @@ public:
 private:
     sockaddr m_addr{};
 };
+
+std::ostream& operator<<(std::ostream& os,const Address& addr);
     
 } // namespace fox

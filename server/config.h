@@ -220,7 +220,7 @@ public:
     using on_change_cb=std::function<void(const T& old_val,const T& new_val)>;
 
 private:
-    std::shared_mutex m_sh_mtx;
+    mutable std::shared_mutex m_sh_mtx;
     T m_val;
     //变更回调函数
     std::unordered_map<uint64_t,on_change_cb> m_cbs;

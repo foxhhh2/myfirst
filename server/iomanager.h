@@ -23,6 +23,7 @@ public:
     IOManager(size_t threads,bool use_caller=true,const std::string_view name="");
     ~IOManager();
 
+    //-1:fail 0:success 1:repeat event
     int addEvent(int fd,event ev,std::function<void()> cb=nullptr);
     bool delEvent(int fd,event ev);
     bool cancelEvent(int fd,event ev);
@@ -52,16 +53,16 @@ private:
         event ev=event::NONE;
         std::mutex mtx;
 
-        EventContext& getEventContext(event ev){
-            switch(ev){
+        EventContext* getEventContext(event _ev){
+            switch(_ev){
             case READ:
-                return read;
+                return &read;
                 break;
             case WRITE:
-                return write;
+                return &write;
                 break;
             default:
-                throw std::invalid_argument("");
+                return nullptr;
             }
         }
 
@@ -71,16 +72,16 @@ private:
             ev_ctx.sch=nullptr;
         }
 
-        void triggerEvent(const event& ev){
-            this->ev=static_cast<event>(this->ev&(~ev));
-            EventContext& ev_ctx=getEventContext(ev);
-            if(ev_ctx.cb){
-                ev_ctx.sch->schedule(ev_ctx.cb);
+        void triggerEvent(const event& _ev){
+            ev=static_cast<event>(ev&(~_ev));
+            EventContext* ev_ctx=getEventContext(_ev);
+            if(ev_ctx->cb){
+                ev_ctx->sch->schedule(ev_ctx->cb);
             }
-            else if(ev_ctx.co){
-                ev_ctx.sch->schedule(ev_ctx.co);
+            else if(ev_ctx->co){
+                ev_ctx->sch->schedule(ev_ctx->co);
             }
-            ev_ctx.sch=nullptr;
+            ev_ctx->sch=nullptr;
         }
     };
 

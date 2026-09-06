@@ -2,6 +2,8 @@
 
 namespace fox{
 
+static LogIniter __log_init;
+
 LogDefine BasicCast<LogDefine>::operator()(const YAML::Node& node){
     LogDefine lgd;
     lgd.log_name=node["name"].as<std::string>();

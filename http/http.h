@@ -164,8 +164,8 @@ public:
     //Host: ...
     //
     //body
-    std::ostream& dump(std::ostream& os);
-    friend std::ostream& operator<<(std::ostream& os,HttpRequest& hr);
+    std::ostream& dump(std::ostream& os)const;
+    friend std::ostream& operator<<(std::ostream& os,const HttpRequest& hr);
     std::string MethodToString();
 
     HttpMethod method()const{return m_method;}
@@ -267,7 +267,7 @@ private:
     MapType m_params;
     MapType m_cookies;
 };
-inline std::ostream& operator<<(std::ostream& os,const HttpRequest& hr);
+std::ostream& operator<<(std::ostream& os,const HttpRequest& hr);
 
 class HttpResponse{
 public:
@@ -279,8 +279,8 @@ public:
     //headers...
     //
     //...
-    std::ostream& dump(std::ostream& os);
-    friend std::ostream& operator<<(std::ostream& os,HttpResponse& hr);
+    std::ostream& dump(std::ostream& os)const;
+    friend std::ostream& operator<<(std::ostream& os,const HttpResponse& hr);
     std::string StatusToString();
 
     HttpStatus status()const{return m_status;}
@@ -347,7 +347,7 @@ private:
 
     MapType m_headers;
 };
-std::ostream& operator<<(std::ostream& os,HttpResponse& hr);
+std::ostream& operator<<(std::ostream& os,const HttpResponse& hr);
 
 
 
