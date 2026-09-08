@@ -11,6 +11,8 @@ class HttpSession:public SockStream{
 public:
     HttpSession(std::shared_ptr<Socket> sock,bool owner=true);
 
+    const HttpRequestParser& request_parser(){return m_requst_parser;}
+
     const HttpRequest* recv_request();
     int send_response(const HttpResponse& response);
 

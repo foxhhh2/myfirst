@@ -7,9 +7,14 @@ namespace http{
 HttpSession::HttpSession(std::shared_ptr<Socket> sock,bool owner):SockStream(sock,owner){}
 
 const HttpRequest* HttpSession::recv_request(){
+    m_requst_parser.reset();
     char data[4096];
-    int rd_len;
-    while((rd_len=read(data,4096))>0){
+    while(true){
+        int rd_len=read(data,4096);
+        //LOG_INFO(g_logger)<<rd_len;
+        if(rd_len<0){
+            return nullptr;
+        }
         if(m_requst_parser.execute(data,rd_len)){
             LOG_ERROR(g_logger)<<"requst parse error: "<<m_requst_parser.getError();
             return nullptr;
@@ -18,7 +23,6 @@ const HttpRequest* HttpSession::recv_request(){
             return &m_requst_parser.getData();
         }
     }
-    return nullptr;
 }
 
 int HttpSession::send_response(const HttpResponse& response){

@@ -31,10 +31,11 @@ protected:
     virtual void handle_client(std::shared_ptr<Socket> client);
     virtual void accept(std::shared_ptr<Socket> sock);
 
-private:
-    std::vector<std::shared_ptr<Socket>> m_socks;
     IOManager* m_worker;
     IOManager* m_accept_worker;
+
+private:
+    std::vector<std::shared_ptr<Socket>> m_socks;
     std::string m_name="fox/1.0.0";
     uint64_t m_read_timeout=0;
     bool m_isstop=true;
