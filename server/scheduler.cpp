@@ -62,7 +62,7 @@ void scheduler::stop(){
 }
 
 // idle 协程：无就绪任务时由 run() 复用。等待一次工作，再让出给调度器。
-Task scheduler::idleLoop(){
+Task<> scheduler::idleLoop(){
     while(true){
         if(stopping()){
             co_return;
@@ -77,7 +77,7 @@ Task scheduler::idleLoop(){
 void scheduler::run(){
     SetThis(this);
     // 每个调度线程各自持有自己的 idle 协程（避免多线程共用同一个协程）
-    Task idleTask=idleLoop();
+    Task<> idleTask=idleLoop();
     auto idleCo=std::make_shared<coroutine>(idleTask.m_handle);
     idleTask.m_handle=nullptr;
 
@@ -187,7 +187,7 @@ void scheduler::scheduleTimer(std::shared_ptr<coroutine> co, uint64_t ms){
     tickle();
 }
 
-void scheduler::schedule(Task&& task, int thread){
+void scheduler::schedule(Task<>&& task, int thread){
     auto h=task.m_handle;
     task.m_handle=nullptr;  // 所有权交给 coroutine，避免 Task 析构时二次 destroy
     if(h){
@@ -196,7 +196,7 @@ void scheduler::schedule(Task&& task, int thread){
 }
 
 void scheduler::schedule(std::function<void()> cb, int thread){
-    Task t=Task::ToTask(std::move(cb));
+    Task<> t=Task<>::ToTask(std::move(cb));
     schedule(std::move(t),thread);
 }
 

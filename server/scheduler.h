@@ -34,7 +34,7 @@ public:
 
     // ---- 调度入口 ----
     void schedule(std::shared_ptr<coroutine> co, int thread = -1);      // 调度一个协程单元
-    void schedule(Task&& task, int thread = -1);            // 调度一个已创建的 Task
+    void schedule(Task<>&& task, int thread = -1);          // 调度一个已创建的 Task
     void schedule(std::function<void()> cb, int thread = -1); // 调度普通可调用对象
     void scheduleTimer(std::shared_ptr<coroutine> co, uint64_t ms);      // 把协程挂到定时器队列
 
@@ -65,7 +65,7 @@ private:
     bool m_stopping=false;
     bool m_stopped=false;
 
-    Task idleLoop();           // idle 协程：无就绪任务时负责等待工作到来
+    Task<> idleLoop();         // idle 协程：无就绪任务时负责等待工作到来
     void run();                // 工作线程主循环
     std::shared_ptr<coroutine> next();     // 取下一个就绪协程（非阻塞）
 };
