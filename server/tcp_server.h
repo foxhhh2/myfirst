@@ -37,7 +37,6 @@ private:
     IOManager* m_accept_worker;
     std::string m_name="fox/1.0.0";
     uint64_t m_read_timeout=0;
-    uint64_t m_accept_sleep=0;
     bool m_isstop=true;
 };
     

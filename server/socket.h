@@ -46,7 +46,7 @@ public:
     int send_to(const std::shared_ptr<Address> to,const void* buf,size_t length,int flag=0);
     int send_to(const std::shared_ptr<Address> to,const iovec* buf,size_t length,int flag=0);
     
-    int recv(char* buf,size_t length,int flag=0);
+    int recv(void* buf,size_t length,int flag=0);
     int recv(iovec* buf,size_t length,int flag=0);
     int recv_from(std::shared_ptr<Address> from,char* buf,size_t length,int flag=0);
     int recv_from(std::shared_ptr<Address> from,iovec* buf,size_t length,int flag=0);
@@ -98,13 +98,5 @@ enum{
     TCP=SOCK_STREAM,
     UDP=SOCK_DGRAM,
 };
-
-inline bool fd_closed(int fd){
-    int flag=fcntl(fd,F_GETFD);
-    if(flag==-1&&errno==EBADF){
-        return true;
-    }
-    return false;
-}
-    
+   
 } // namespace fox

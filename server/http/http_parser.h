@@ -3,10 +3,17 @@
 #include <memory>
 #include <string>
 #include <llhttp.h>
-#include "http/http.h"
+#include "server/http/http.h"
+#include "server/config.h"
 
 namespace fox{
 namespace http{
+
+inline std::shared_ptr<ConfigVar<uint64_t>> g_http_request_max_body_size=
+    Config::Lookup<uint64_t>("http.requst.max_body_size",(uint64_t)(64*1024*1024),"http requst max body size");
+
+inline std::shared_ptr<ConfigVar<uint64_t>> g_http_response_max_body_size=
+    Config::Lookup<uint64_t>("http.response.max_body_size",(uint64_t)(64*1024*1024),"http response max body size");
 
 // 基于 llhttp 的请求解析器。将原始 HTTP 请求字节流增量解析成 HttpRequest。
 //
@@ -26,6 +33,9 @@ public:
     // 喂入数据。返回 0 表示正常(可能还需要更多数据, 用 isFinished() 判断),
     // 非 0 表示 llhttp 错误码(hasError() 为 true)。
     int execute(const char* data,size_t len);
+
+    // 复用:把解析器重置回初始状态,可再次解析一条新消息。
+    void reset();
 
     bool isFinished()const{return m_finished;}
     bool hasError()const{return m_error;}
@@ -68,6 +78,9 @@ public:
     HttpResponseParser();
 
     int execute(const char* data,size_t len);
+
+    // 复用:把解析器重置回初始状态,可再次解析一条新消息。
+    void reset();
 
     bool isFinished()const{return m_finished;}
     bool hasError()const{return m_error;}

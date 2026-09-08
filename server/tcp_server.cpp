@@ -8,14 +8,11 @@ static std::shared_ptr<Logger> g_logger=LOGGER("system");
 
 static std::shared_ptr<ConfigVar<uint64_t>> g_tcp_server_read_timeout=
     Config::Lookup<uint64_t>("tcp_server.read_timeout",120000UL,"tcp server read timeout");
-static std::shared_ptr<ConfigVar<uint64_t>> g_tcp_server_accept_sleep=
-    Config::Lookup<uint64_t>("tcp_server.accept_sleep",5000UL,"tcp server accept sleep time");
 
 TcpServer::TcpServer(IOManager* worker,IOManager* accept_worker):
     m_worker(worker),
     m_accept_worker(accept_worker),
-    m_read_timeout(g_tcp_server_read_timeout->getValue()),
-    m_accept_sleep(g_tcp_server_accept_sleep->getValue()){}
+    m_read_timeout(g_tcp_server_read_timeout->getValue()){}
 
 TcpServer::~TcpServer(){
     stop();

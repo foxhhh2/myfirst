@@ -1,4 +1,4 @@
-#include "http/http.h"
+#include "server/http/http.h"
 
 namespace fox{
 namespace http{
@@ -89,7 +89,7 @@ bool HttpRequest::has_cookie(const std::string& key,std::string* value)const{
 
 HttpMethod StringToMethod(std::string_view meth){
 #define XX(num,name,string)\
-    if(meth==#string){\
+    if(meth==#name||meth==#num||meth==#string){\
         return HttpMethod::name;\
     }
     HTTP_METHOD_MAP(XX)
@@ -123,7 +123,7 @@ std::string MethodToString(const HttpMethod meth){
 
 HttpStatus StringToStatus(std::string_view sta){
 #define XX(num,name,string)\
-    if(sta==#string){\
+    if(sta==#name||sta==#num||sta==#string){\
         return HttpStatus::name;\
     }
     HTTP_STATUS_MAP(XX)
@@ -162,14 +162,11 @@ std::ostream& HttpRequest::dump(std::ostream& os)const{
         <<" HTTP/"<<(m_version>>4)<<'.'<<(m_version&0x0f)<<"\r\n"
         <<"connection: "<<(m_close ? "close":"keep-alive")<<"\r\n";
     for(auto& i:m_headers){
-        if(strcasecmp(i.first.c_str(),"connection")!=0){
+        if(strcasecmp(i.first.c_str(),"connection")!=0&&strcasecmp(i.first.c_str(),"content-length")!=0){
             os<<i.first<<": "<<i.second<<"\r\n";
         }
     }
-    if(!m_body.empty()){
-        os<<"content-length: "<<m_body.size()<<"\r\n";
-    }
-    os<<"\r\n"<<m_body;
+    os<<"content-length: "<<m_body.size()<<"\r\n\r\n"<<m_body;
     return os;
 }
 
@@ -217,14 +214,11 @@ std::ostream& HttpResponse::dump(std::ostream& os)const{
         <<' '<<(m_reason.empty() ? fox::http::StatusToChars(m_status):m_reason)<<"\r\n"
         <<"connection: "<<(m_close ? "close":"keep-alive")<<"\r\n";
     for(auto& i:m_headers){
-        if(strcasecmp(i.first.c_str(),"connection")!=0){
+        if(strcasecmp(i.first.c_str(),"connection")!=0&&strcasecmp(i.first.c_str(),"content-length")){
             os<<i.first<<": "<<i.second<<"\r\n";
         }
     }
-    if(!m_body.empty()){
-        os<<"content-length: "<<m_body.size()<<"\r\n";
-    }
-    os<<"\r\n"<<m_body;
+    os<<"content-length: "<<m_body.size()<<"\r\n\r\n"<<m_body;
     return os;
 }
 

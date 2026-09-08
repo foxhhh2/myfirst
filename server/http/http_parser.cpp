@@ -1,9 +1,7 @@
-#include "http/http_parser.h"
+#include "server/http/http_parser.h"
 
 namespace fox{
 namespace http{
-
-namespace{
 
 // llhttp 的 method 枚举与 HttpMethod 枚举前 34 项(0~33)顺序完全一致, 直接映射;
 // 其余(RTSP 扩展方法)一律映射为 UNKNOW。
@@ -108,9 +106,6 @@ void parseCookies(const std::string& cookie,HttpRequest::MapType& cookies){
     }
 }
 
-} // namespace
-
-
 //========================== HttpRequestParser =================================
 HttpRequestParser::HttpRequestParser():m_error(false),m_finished(false){
     llhttp_settings_init(&m_settings);
@@ -124,6 +119,19 @@ HttpRequestParser::HttpRequestParser():m_error(false),m_finished(false){
     m_settings.on_message_complete=HttpRequestParser::on_message_complete;
     llhttp_init(&m_parser,HTTP_REQUEST,&m_settings);
     m_parser.data=this;
+}
+
+void HttpRequestParser::reset(){
+    llhttp_init(&m_parser,HTTP_REQUEST,&m_settings);
+    m_parser.data=this;
+    m_url.clear();
+    m_field.clear();
+    m_value.clear();
+    m_body.clear();
+    m_error_str.clear();
+    m_error=false;
+    m_finished=false;
+    m_data=HttpRequest();
 }
 
 int HttpRequestParser::execute(const char* data,size_t len){
@@ -204,6 +212,11 @@ int HttpRequestParser::on_headers_complete(llhttp_t* parser){
 
 int HttpRequestParser::on_body(llhttp_t* parser,const char* at,size_t length){
     HttpRequestParser* self=static_cast<HttpRequestParser*>(parser->data);
+    uint64_t max=g_http_request_max_body_size->getValue();
+    if(max>0 && self->m_body.size()+length>max){
+        llhttp_set_error_reason(parser,"request body size exceeds limit");
+        return HPE_USER;
+    }
     self->m_body.append(at,length);
     return 0;
 }
@@ -231,6 +244,19 @@ HttpResponseParser::HttpResponseParser():m_error(false),m_finished(false){
     m_settings.on_message_complete=HttpResponseParser::on_message_complete;
     llhttp_init(&m_parser,HTTP_RESPONSE,&m_settings);
     m_parser.data=this;
+}
+
+void HttpResponseParser::reset(){
+    llhttp_init(&m_parser,HTTP_RESPONSE,&m_settings);
+    m_parser.data=this;
+    m_status.clear();
+    m_field.clear();
+    m_value.clear();
+    m_body.clear();
+    m_error_str.clear();
+    m_error=false;
+    m_finished=false;
+    m_data=HttpResponse();
 }
 
 int HttpResponseParser::execute(const char* data,size_t len){
@@ -291,6 +317,11 @@ int HttpResponseParser::on_headers_complete(llhttp_t* parser){
 
 int HttpResponseParser::on_body(llhttp_t* parser,const char* at,size_t length){
     HttpResponseParser* self=static_cast<HttpResponseParser*>(parser->data);
+    uint64_t max=g_http_response_max_body_size->getValue();
+    if(max>0 && self->m_body.size()+length>max){
+        llhttp_set_error_reason(parser,"response body size exceeds limit");
+        return HPE_USER;
+    }
     self->m_body.append(at,length);
     return 0;
 }

@@ -93,13 +93,19 @@ private:
 };
 
 inline void SetNonblock(int fd){
+    if(fd<0){
+        return;
+    }
     int flag=fcntl(fd,F_GETFL);
-    assert(!fcntl(fd,F_SETFL,flag|O_NONBLOCK));
+    fcntl(fd,F_SETFL,flag|O_NONBLOCK);
 }
 
 inline void RmNonblock(int fd){
+    if(fd<0){
+        return;
+    }
     int flag=fcntl(fd,F_GETFL);
-    assert(!fcntl(fd,F_SETFL,flag&~O_NONBLOCK));
+    fcntl(fd,F_SETFL,flag&~O_NONBLOCK);
 }
 
 struct IOWaiter{
@@ -112,5 +118,13 @@ struct IOWaiter{
     }
     void await_resume()const noexcept{}
 };
+
+inline bool fd_closed(int fd){
+    int flag=fcntl(fd,F_GETFD);
+    if(flag==-1&&errno==EBADF){
+        return true;
+    }
+    return false;
+}
 
 } // namespace fox

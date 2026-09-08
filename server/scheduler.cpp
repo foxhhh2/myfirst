@@ -40,7 +40,6 @@ void scheduler::start(){
     for(int i=0;i<m_threadCount;i++){
         m_threads.emplace_back(std::make_shared<Thread>([this](){run();},m_name+'-'+std::to_string(i)));
     }
-    SetThis(this);
 }
 
 void scheduler::stop(){

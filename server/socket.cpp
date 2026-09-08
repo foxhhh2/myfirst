@@ -107,7 +107,8 @@ std::shared_ptr<Socket> Socket::accept(){
         return nullptr;
     }
     std::shared_ptr<Socket> new_sock=std::make_shared<Socket>(m_family,m_type,m_protocol);
-    if(new_sock->init(accfd)){
+    if(new_sock->init(accfd))[[likely]]{
+        LOG_INFO(g_logger)<<*new_sock;
         return new_sock;
     }
     return nullptr;
@@ -159,7 +160,7 @@ bool Socket::connect(const std::shared_ptr<Address> addr,int64_t timeout_ms){
             iom->addEvent(m_sockfd,IOManager::WRITE,[this](){
                 RmNonblock(m_sockfd);
                 int error=0;
-                socklen_t len;
+                socklen_t len=sizeof(error);
                 getsockopt(m_sockfd,SOL_SOCKET,SO_ERROR,&error,&len);
                 m_is_connected=error ? false:true;
                 remote_address();
@@ -169,7 +170,7 @@ bool Socket::connect(const std::shared_ptr<Address> addr,int64_t timeout_ms){
         }
     }
     int error=0;
-    socklen_t len;
+    socklen_t len=sizeof(error);
     getsockopt(m_sockfd,SOL_SOCKET,SO_ERROR,&error,&len);
     m_is_connected=error ? false:true;
     remote_address();
@@ -239,7 +240,7 @@ int Socket::send_to(const std::shared_ptr<Address> to,const iovec* buf,size_t le
     return -1;
 }
 
-int Socket::recv(char* buf,size_t length,int flag){
+int Socket::recv(void* buf,size_t length,int flag){
     if(m_is_connected){
         return ::recv(m_sockfd,buf,length,flag);
     }
@@ -361,7 +362,7 @@ std::ostream& Socket::dump(std::ostream& os) const{
         os<<" local_address="<<m_local_address->toString();
     }
     if(m_remote_address){
-        os<<" local_address="<<m_remote_address->toString();
+        os<<" remote_address="<<m_remote_address->toString();
     }
     os<<']';
     return os;

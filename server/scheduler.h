@@ -49,8 +49,8 @@ public:
     static void SetThis(scheduler* sch);
 
     // ---- co_await 入口 ----
-    static YieldAwaiter Yield() { return YieldAwaiter{}; }
-    static SleepAwaiter Sleep(uint64_t ms) { return SleepAwaiter{ms}; }
+    static YieldAwaiter Yield(){return YieldAwaiter{};}
+    static SleepAwaiter Sleep(uint64_t ms){return SleepAwaiter{ms};}
 
 private:
     std::mutex m_mtx;

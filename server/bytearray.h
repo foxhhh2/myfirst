@@ -45,15 +45,33 @@ public:
     size_t gcount(){return m_gcount;}
     bool seek(long diff,SEEK sk=sod);
 
+    const iovec* rdbuf(SEEK sk=sod);
+    iovec* wrbuf(SEEK sk=sod);
+    int get_buf(std::vector<iovec>& iovs,size_t length,SEEK sk=sod);
+
     void write(const void* buf,size_t size);
     void write(const std::vector<iovec>& buf,size_t size);
     void read(void* buf,size_t size);
-    size_t read(std::vector<iovec>& buf,size_t len);
+    void read(std::vector<iovec>& buf,size_t len);
     template<size_t size=0>
-    bool to_file(std::string_view file){
-        std::ofstream of(file.data(),std::ios::trunc|std::ios::binary);
+    bool to_file(std::string_view file,bool is_bin=true){
+        std::ofstream of;
+        if(is_bin){
+            of.open(file.data(),std::ios::out|std::ios::trunc|std::ios::binary);
+        }
+        else{
+            of.open(file.data(),std::ios::out|std::ios::trunc);
+        }
         if(!of){
-            LOG_FMT_ERROR(g_logger,"write to file: %s failed errno=%d: %s",file.data(),errno,strerror(errno));
+            LOG_FMT_ERROR(g_logger,"ByteArray::to_file: write to file: %s failed errno=%d: %s",file.data(),errno,strerror(errno));
+            return false;
+        }
+        return to_file<size>(of);
+    }
+    template<size_t size=0>
+    bool to_file(std::ofstream& of){
+        if(!of){
+            LOG_FMT_ERROR(g_logger,"ByteArray::to_file: write to file failed errno=%d: %s",errno,strerror(errno));
             return false;
         }
         if(!seek(0)){
@@ -66,24 +84,37 @@ public:
         return true;
     }
     template<size_t size=0>
-    bool from_file(std::string_view file){
-        std::ifstream ifs(file.data(),std::ios::binary);
+    bool from_file(std::string_view file,bool is_bin=true){
+        std::ifstream ifs;
+        if(is_bin){
+            ifs.open(file.data(),std::ios::in|std::ios::binary);
+        }
+        else{
+            ifs.open(file.data(),std::ios::in);
+        }
         if(!ifs){
-            LOG_FMT_ERROR(g_logger,"write to file: %s failed errno=%d: %s",file.data(),errno,strerror(errno));
+            LOG_FMT_ERROR(g_logger,"ByteArray::from_file: write to file: %s failed errno=%d: %s",file.data(),errno,strerror(errno));
+            return false;
+        }
+        return from_file<size>(ifs);
+    }
+    template<size_t size=0>
+    bool from_file(std::ifstream& ifs){
+        if(!ifs){
+            LOG_FMT_ERROR(g_logger,"ByteArray::from_file: write to file failed errno=%d: %s",errno,strerror(errno));
             return false;
         }
         if(!seek(0)){
             return false;
         }
-        std::string buf(4096,'\0');
+        std::string buf(m_base_size,'\0');
         while(ifs){
             ifs.read(buf.data(),buf.size());
             std::streamsize rd=ifs.gcount();
             if(rd>0){
-                write<size>(buf);
+                write<size>(std::string_view(buf.data(),rd));
             }
         }
-        
         return true;
     }
     void clear();
@@ -115,12 +146,9 @@ public:
 
     template<std::signed_integral T>
     void write(T value){
-        if constexpr(value<0){
-            write(static_cast<std::make_unsigned_t<T>>(-value)*2-1,sizeof(T));
-        }
-        else{
-            write(value*=2,sizeof(T));
-        }
+        using U=std::make_unsigned_t<T>;
+        U v=value<0 ? (static_cast<U>(-(value+1))*2+1) : (static_cast<U>(value)*2);
+        write(v);
     }
 
     template<std::floating_point T>
@@ -172,8 +200,8 @@ public:
 
     template<std::signed_integral T>
     T read(){
-        std::make_unsigned<T> value=0;
-        read(&value,sizeof(T));
+        using U=std::make_unsigned_t<T>;
+        U value=read<U>();
         if(value&1){
             return -static_cast<T>((value+1)/2);
         }
@@ -218,7 +246,7 @@ public:
             s.resize(read_fixed<uint64_t>());
         }
         else{
-            s.resize(4096);
+            s.resize(m_size-m_seek);
         }
         read(s.data(),s.size());
         return s;
@@ -227,13 +255,13 @@ public:
     template<std::integral T>
     static T byteswap(T value){
         if constexpr(std::is_same_v<T,uint16_t>){
-            __builtin_bswap16(value);
+            return __builtin_bswap16(value);
         }
         else if constexpr(std::is_same_v<T,uint32_t>){
-            __builtin_bswap32(value);
+            return __builtin_bswap32(value);
         }
         else if constexpr(std::is_same_v<T,uint64_t>){
-            __builtin_bswap64(value);
+            return __builtin_bswap64(value);
         }
         return value;
     }

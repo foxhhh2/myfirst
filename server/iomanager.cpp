@@ -62,6 +62,7 @@ int IOManager::addEvent(int fd,event ev,std::function<void()> cb){
     std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
     if(m_fdcontexts.size()<=fd){
         sh_lock.unlock();
+        std::unique_lock<std::shared_mutex> uq_lock(m_mtx);
         contextResize(static_cast<size_t>(fd*1.5));
     }
     else{
@@ -75,7 +76,7 @@ int IOManager::addEvent(int fd,event ev,std::function<void()> cb){
     }
     sh_lock.unlock();
     
-    std::unique_lock<std::shared_mutex> uq_lock(m_mtx);
+    std::unique_lock<std::mutex> uq_lock(fd_ctx->mtx);
     int op=fd_ctx->ev ? EPOLL_CTL_MOD:EPOLL_CTL_ADD;
     epoll_event evt;
     memset(&evt,0,sizeof(epoll_event));
@@ -133,7 +134,7 @@ bool IOManager::delEvent(int fd,event ev){
     FdContext* fd_ctx=m_fdcontexts[fd];
     sh_lock.unlock();
 
-    std::unique_lock<std::shared_mutex> uq_lock(m_mtx);
+    std::unique_lock<std::mutex> uq_lock(fd_ctx->mtx);
     if(!(fd_ctx->ev&ev)){
         return false;
     }
@@ -175,7 +176,7 @@ bool IOManager::cancelEvent(int fd,event ev){
     FdContext* fd_ctx=m_fdcontexts[fd];
     sh_lock.unlock();
 
-    std::unique_lock<std::shared_mutex> uq_lock(m_mtx);
+    std::unique_lock<std::mutex> uq_lock(fd_ctx->mtx);
     if(!(fd_ctx->ev&ev)){
         return false;
     }
@@ -190,11 +191,11 @@ bool IOManager::cancelEvent(int fd,event ev){
         return false;
     }
 
-    if(fd_ctx->ev&READ){
+    if(fd_ctx->ev&READ&ev){
         fd_ctx->triggerEvent(READ);
         m_pendingEventCount--;
     }
-    if(fd_ctx->ev&WRITE){
+    if(fd_ctx->ev&WRITE&ev){
         fd_ctx->triggerEvent(WRITE);
         m_pendingEventCount--;
     }
@@ -214,7 +215,7 @@ bool IOManager::cancelAll(int fd){
     FdContext* fd_ctx=m_fdcontexts[fd];
     sh_lock.unlock();
 
-    std::unique_lock<std::shared_mutex> uq_lock(m_mtx);
+    std::unique_lock<std::mutex> uq_lock(fd_ctx->mtx);
     if(!fd_ctx->ev){
         return false;
     }
@@ -241,7 +242,6 @@ IOWaiter IOManager::IOWait(int fd,event ev){
 }
 
 void IOManager::contextResize(size_t size){
-    std::unique_lock<std::shared_mutex> uq_lock(m_mtx);
     size_t presize=m_fdcontexts.size();
     if(presize<size){
         m_fdcontexts.resize(size);

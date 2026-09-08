@@ -38,15 +38,111 @@ bool ByteArray::seek(long diff,SEEK sk){
     case eod:
         m_seek=m_size+diff;
         break;
-    defalut:
+    default:
         return false;
     }
     size_t steps=m_seek/m_base_size;
     m_curr=m_begin;
     while(steps>0){
         m_curr=m_curr->ms_next;
+        steps--;
     }
     return true;
+}
+
+const iovec* ByteArray::rdbuf(SEEK sk){
+    iovec* iov=new iovec;
+    switch (sk){
+    case sod:
+        iov->iov_base=m_begin->ms_msg;
+        iov->iov_len=m_begin->ms_size;
+        break;
+    case cur:{
+        size_t remain=m_seek%m_base_size;
+        iov->iov_base=m_curr->ms_msg+remain;
+        iov->iov_len=m_curr->ms_size-remain;
+        break;
+    }
+    default:
+        return nullptr;
+    }
+    return iov;
+}
+
+iovec* ByteArray::wrbuf(SEEK sk){
+    iovec* iov=new iovec;
+    switch (sk){
+    case sod:
+        iov->iov_base=m_begin->ms_msg;
+        iov->iov_len=m_begin->ms_size;
+        break;
+    case cur:{
+        size_t cur_remain=m_seek%m_base_size;
+        iov->iov_base=m_curr->ms_msg+cur_remain;
+        iov->iov_len=m_curr->ms_size-cur_remain;
+        break;
+    }
+    default:
+        return nullptr;
+    }
+
+    // if(remain<=length){
+    //     long diff=length-remain;
+    //     while(diff>=0){
+    //         size_t cur_remain=m_base_size-m_size%m_base_size;
+    //         diff-=cur_remain;
+    //         if(cur_remain==m_base_size&&diff>=0){
+    //             m_end->ms_next=new mess{new char[m_base_size]('\0')};
+    //             m_end=m_end->ms_next;
+    //         }
+    //     }
+    // }
+    return iov;
+}
+
+int ByteArray::get_buf(std::vector<iovec>& iovs,size_t length,SEEK sk){
+    if(sk==sod){
+        mess* p=m_begin;
+        size_t require=std::min(length,m_size);
+        size_t iov_num=require/m_base_size;
+        for(size_t i=0;i<iov_num;i++){
+            iovs.emplace_back(iovec{p->ms_msg,m_base_size});
+            p=p->ms_next;
+        }
+        if(require%m_base_size){
+            iovs.emplace_back(iovec{p->ms_msg,require%m_base_size});
+        }
+        return require;
+    }
+    else if(sk==cur){
+        size_t require;
+        if(length>m_size-m_seek){
+            length=m_size-m_seek;
+            require=length;
+        }
+        if(m_curr==m_end){
+            iovs.emplace_back(iovec{m_curr->ms_msg+m_seek%m_base_size,length});
+            return length;
+        }
+        else{
+            size_t cur_remain=m_curr->ms_size-(m_seek%m_base_size);
+            iovs.emplace_back(iovec{m_curr->ms_msg+m_seek%m_base_size,cur_remain});
+            length-=cur_remain;
+        }
+        mess* p=m_curr->ms_next;
+        size_t iov_num=length/m_base_size;
+        for(size_t i=0;i<iov_num;i++){
+            iovs.emplace_back(iovec{p->ms_msg,m_base_size});
+            p=p->ms_next;
+        }
+        if(length%m_base_size){
+            iovs.emplace_back(iovec{p->ms_msg,length%m_base_size});
+        }
+        return require;
+    }
+    else{
+        return 0;
+    }
 }
 
 void ByteArray::write(const void* _buf,size_t size){
@@ -99,19 +195,23 @@ void ByteArray::read(void* _buf,size_t size){
     }
 }
 
-size_t ByteArray::read(std::vector<iovec>& buf,size_t len){
-    size_t real_rd_size=std::min(len,m_size-m_seek);
-    buf.resize(real_rd_size/m_base_size+1);
-    len=real_rd_size;
-    size_t index=0;
-    while(len>0){
-        size_t rd=len>m_base_size ? m_base_size:len;
-        buf[index].iov_base=new char[rd];
-        read(buf[index++].iov_base,rd);
-        buf[index-1].iov_len=rd;
-        len-=rd;
+void ByteArray::read(std::vector<iovec>& buf,size_t len){
+    len=std::min(len,m_size-m_seek);
+    size_t total=0;
+    buf.clear();
+    while(total<len){
+        size_t rd=std::min(len-total,m_base_size);
+        iovec iov;
+        iov.iov_base=new char[rd]; // caller owns this buffer
+        read(iov.iov_base,rd);
+        iov.iov_len=m_gcount;
+        buf.push_back(iov);
+        total+=m_gcount;
+        if(m_gcount==0){
+            break;
+        }
     }
-    return real_rd_size;
+    m_gcount=total;
 }
 
 void ByteArray::clear(){
