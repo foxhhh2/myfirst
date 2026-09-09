@@ -133,49 +133,35 @@ bool Socket::bind(const std::shared_ptr<Address> addr){
     return true;
 }
 
-bool Socket::connect(const std::shared_ptr<Address> addr,int64_t timeout_ms){
+Task<bool> Socket::connect(const std::shared_ptr<Address> addr,int64_t timeout_ms){
     if(m_sockfd<0){
-        if(!new_sock())[[unlikely]]{
-            return false;
+        if(!new_sock()){
+            co_return false;
         }
     }
     if(m_family!=addr->getAddr()->sa_family){
-        LOG_FMT_ERROR(g_logger,"connect sock.family(%d) addr.family(%d) not equal, addr=%s",m_family,addr->getAddr()->sa_family,addr->toString().c_str());
-        return false;
+        LOG_FMT_ERROR(g_logger,"Socket::connect sock.family(%d) addr.family(%d) not equal, addr=%s",m_family,addr->getAddr()->sa_family,addr->toString().c_str());
+        co_return false;
     }
 
-    auto iom=IOManager::GetThis();
-    if(!iom||timeout_ms<0){
-        if(::connect(m_sockfd,addr->getAddr(),addr->getAddrLen())){
-            LOG_FMT_ERROR(g_logger,"connect(%d) errno=%d: %s",m_sockfd,errno,strerror(errno));
-            return false;
+    if(::connect(m_sockfd,addr->getAddr(),addr->getAddrLen())){
+        if(errno!=EINPROGRESS)[[unlikely]]{
+            LOG_ERROR(g_logger)<<"::connect errno errno="<<errno<<": "<<strerror(errno);
+            co_return false;
         }
-    }
-    else{
-        SetNonblock(m_sockfd);
-        if(::connect(m_sockfd,addr->getAddr(),addr->getAddrLen())){
-            if(errno!=EINPROGRESS||timeout_ms==0)[[unlikely]]{
-                return false;
-            }
-            iom->addEvent(m_sockfd,IOManager::WRITE,[this](){
-                RmNonblock(m_sockfd);
-                int error=0;
-                socklen_t len=sizeof(error);
-                getsockopt(m_sockfd,SOL_SOCKET,SO_ERROR,&error,&len);
-                m_is_connected=error ? false:true;
-                remote_address();
-                local_address();
-            });
-            return true;
-        }
+        co_await IOWaiter<bool>{m_sockfd,IOManager::WRITE};
     }
     int error=0;
     socklen_t len=sizeof(error);
     getsockopt(m_sockfd,SOL_SOCKET,SO_ERROR,&error,&len);
-    m_is_connected=error ? false:true;
+    if(error){
+        LOG_ERROR(g_logger)<<"Socket::conncet failed: errno="<<errno<<": "<<strerror(errno);
+        co_return false;
+    }
+    m_is_connected=true;
     remote_address();
     local_address();
-    return m_is_connected;
+    co_return true;
 }
 
 bool Socket::listen(int backlog){
@@ -204,77 +190,133 @@ bool Socket::close(){
     return true;
 }
 
-int Socket::send(const void* buf,size_t length,int flag){
-    if(m_is_connected){
-        return ::send(m_sockfd,buf,length,flag);
+Task<int> Socket::send(const void* buf,size_t length,int flag){
+    if(m_is_connected==false){
+        co_return -1;
     }
-    return -1;
+    int ret=::send(m_sockfd,buf,length,flag);
+    if(ret<0){
+        if(errno==EAGAIN||errno==EWOULDBLOCK){
+            co_await IOWaiter<int>{m_sockfd,IOManager::WRITE};
+            co_return ::send(m_sockfd,buf,length,flag);
+        }
+    }
+    co_return ret;
 }
 
-int Socket::send(const iovec* buf,size_t length,int flag){
-    if(m_is_connected){
-        msghdr msg{};
-        msg.msg_iov=(iovec*)buf;
-        msg.msg_iovlen=length;
-        return ::sendmsg(m_sockfd,&msg,flag);
+Task<int> Socket::send(const iovec* buf,size_t length,int flag){
+    if(m_is_connected==false){
+        co_return -1;
     }
-    return -1;
+    msghdr msg{};
+    msg.msg_iov=(iovec*)buf;
+    msg.msg_iovlen=length;
+    int ret=::sendmsg(m_sockfd,&msg,flag);
+    if(ret<0){
+        if(errno==EAGAIN||errno==EWOULDBLOCK){
+            co_await IOWaiter<int>{m_sockfd,IOManager::WRITE};
+            co_return ::sendmsg(m_sockfd,&msg,flag);
+        }
+    }
+    co_return ret;
 }
 
-int Socket::send_to(const std::shared_ptr<Address> to,const void* buf,size_t length,int flag){
-    if(m_is_connected){
-        return ::sendto(m_sockfd,buf,length,flag,to->getAddr(),to->getAddrLen());
+Task<int> Socket::send_to(const std::shared_ptr<Address> to,const void* buf,size_t length,int flag){
+    if(m_is_connected==false){
+        co_return -1;
     }
-    return -1;
+    int ret=::sendto(m_sockfd,buf,length,flag,to->getAddr(),to->getAddrLen());
+    if(ret<0){
+        if(errno==EAGAIN||errno==EWOULDBLOCK){
+            co_await IOWaiter<int>{m_sockfd,IOManager::WRITE};
+            co_return ::sendto(m_sockfd,buf,length,flag,to->getAddr(),to->getAddrLen());
+        }
+    }
+    co_return ret;
 }
 
-int Socket::send_to(const std::shared_ptr<Address> to,const iovec* buf,size_t length,int flag){
-    if(m_is_connected){
-        msghdr msg{};
-        msg.msg_iov=(iovec*)buf;
-        msg.msg_iovlen=length;
-        msg.msg_name=(void*)(to->getAddr());
-        msg.msg_namelen=to->getAddrLen();
-        return ::sendmsg(m_sockfd,&msg,flag);
+Task<int> Socket::send_to(const std::shared_ptr<Address> to,const iovec* buf,size_t length,int flag){
+    if(m_is_connected==false){
+        co_return -1;
     }
-    return -1;
+    msghdr msg{};
+    msg.msg_iov=(iovec*)buf;
+    msg.msg_iovlen=length;
+    msg.msg_name=(void*)(to->getAddr());
+    msg.msg_namelen=to->getAddrLen();
+    int ret=::sendmsg(m_sockfd,&msg,flag);
+    if(ret<0){
+        if(errno==EAGAIN||errno==EWOULDBLOCK){
+            co_await IOWaiter<int>{m_sockfd,IOManager::WRITE};
+            co_return ::sendmsg(m_sockfd,&msg,flag);
+        }
+    }
+    co_return ret;
 }
 
-int Socket::recv(void* buf,size_t length,int flag){
-    if(m_is_connected){
-        return ::recv(m_sockfd,buf,length,flag);
+Task<int> Socket::recv(void* buf,size_t length,int flag){
+    if(m_is_connected==false){
+        co_return -1;
     }
-    return -1;
+    int ret=::recv(m_sockfd,buf,length,flag);
+    if(ret<0){
+        if(errno==EAGAIN||errno==EWOULDBLOCK){
+            co_await IOWaiter<int>{m_sockfd,IOManager::READ};
+            co_return ::recv(m_sockfd,buf,length,flag);
+        }
+    }
+    co_return ret;
 }
 
-int Socket::recv(iovec* buf,size_t length,int flag){
-    if(m_is_connected){
-        msghdr msg{};
-        msg.msg_iov=(iovec*)buf;
-        msg.msg_iovlen=length;
-        return ::recvmsg(m_sockfd,&msg,flag);
+Task<int> Socket::recv(iovec* buf,size_t length,int flag){
+    if(m_is_connected==false){
+        co_return -1;
     }
-    return -1;
+    msghdr msg{};
+    msg.msg_iov=(iovec*)buf;
+    msg.msg_iovlen=length;
+    int ret=::recvmsg(m_sockfd,&msg,flag);
+    if(ret<0){
+        if(errno==EAGAIN||errno==EWOULDBLOCK){
+            co_await IOWaiter<int>{m_sockfd,IOManager::READ};
+            co_return ::recvmsg(m_sockfd,&msg,flag);
+        }
+    }
+    co_return ret;
 }
 
-int Socket::recv_from(std::shared_ptr<Address> from,char* buf,size_t length,int flag){
-    if(m_is_connected){
-        socklen_t len=from->getAddrLen();
-        return ::recvfrom(m_sockfd,buf,length,flag,(sockaddr*)from->getAddr(),&len);
+Task<int> Socket::recv_from(std::shared_ptr<Address> from,char* buf,size_t length,int flag){
+    if(m_is_connected==false){
+        co_return -1;
     }
-    return -1;
+    socklen_t len=from->getAddrLen();
+    int ret=::recvfrom(m_sockfd,buf,length,flag,(sockaddr*)from->getAddr(),&len);
+    if(ret<0){
+        if(errno==EAGAIN||errno==EWOULDBLOCK){
+            co_await IOWaiter<int>{m_sockfd,IOManager::READ};
+            co_return ::recvfrom(m_sockfd,buf,length,flag,(sockaddr*)from->getAddr(),&len);
+        }
+    }
+    co_return ret;
 }
 
-int Socket::recv_from(std::shared_ptr<Address> from,iovec* buf,size_t length,int flag){
-    if(m_is_connected){
-        msghdr msg{};
-        msg.msg_iov=(iovec*)buf;
-        msg.msg_iovlen=length;
-        msg.msg_name=(void*)(from->getAddr());
-        msg.msg_namelen=from->getAddrLen();
-        return ::recvmsg(m_sockfd,&msg,flag);
+Task<int> Socket::recv_from(std::shared_ptr<Address> from,iovec* buf,size_t length,int flag){
+    if(m_is_connected==false){
+        co_return -1;
     }
-    return -1;
+    msghdr msg{};
+    msg.msg_iov=(iovec*)buf;
+    msg.msg_iovlen=length;
+    msg.msg_name=(void*)(from->getAddr());
+    msg.msg_namelen=from->getAddrLen();
+    int ret=::recvmsg(m_sockfd,&msg,flag);
+    if(ret<0){
+        if(errno==EAGAIN||errno==EWOULDBLOCK){
+            co_await IOWaiter<int>{m_sockfd,IOManager::READ};
+            co_return ::recvmsg(m_sockfd,&msg,flag);
+        }
+    }
+    co_return ret;
 }
 
 std::shared_ptr<Address> Socket::remote_address(){

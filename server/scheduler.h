@@ -48,10 +48,6 @@ public:
     static scheduler* GetThis();
     static void SetThis(scheduler* sch);
 
-    // ---- co_await 入口 ----
-    static YieldAwaiter Yield(){return YieldAwaiter{};}
-    static SleepAwaiter Sleep(uint64_t ms){return SleepAwaiter{ms};}
-
 private:
     std::mutex m_mtx;
     std::condition_variable m_cv;
@@ -68,6 +64,53 @@ private:
     Task<> idleLoop();         // idle 协程：无就绪任务时负责等待工作到来
     void run();                // 工作线程主循环
     std::shared_ptr<coroutine> next();     // 取下一个就绪协程（非阻塞）
+};
+
+//=========== co_await 入口（Yield / Sleep） =========================
+template<class T=void>
+struct YieldAwaiter{
+    bool await_ready()const noexcept{return !scheduler::GetThis();}
+    void await_suspend(std::coroutine_handle<typename Task<T>::promise_type> h)noexcept{
+        scheduler::GetThis()->schedule(h.promise().self);
+    }
+    void await_resume()const noexcept{}
+};
+template<>
+struct YieldAwaiter<void>{
+    bool await_ready()const noexcept{return !scheduler::GetThis();}
+    bool await_suspend(std::coroutine_handle<> h)noexcept{
+        if(auto co=coroutine::GetThis();co){
+            scheduler::GetThis()->schedule(coroutine::GetThis());
+            return true;
+        }
+        return false;
+    }
+    void await_resume()const noexcept{}
+};
+
+template<class T=void>
+struct SleepAwaiter{
+    uint64_t m_ms;
+    explicit SleepAwaiter(uint64_t ms)noexcept:m_ms(ms){}
+    bool await_ready()const noexcept{return !scheduler::GetThis();}
+    bool await_suspend(std::coroutine_handle<typename Task<T>::promise_type> h)noexcept{
+        scheduler::GetThis()->scheduleTimer(h.promise().self,m_ms);
+    }
+    void await_resume()const noexcept{}
+};
+template<>
+struct SleepAwaiter<void>{
+    uint64_t m_ms;
+    explicit SleepAwaiter(uint64_t ms)noexcept:m_ms(ms){}
+    bool await_ready()const noexcept{return !scheduler::GetThis();}
+    bool await_suspend(std::coroutine_handle<> h)noexcept{
+        if(auto co=coroutine::GetThis();co){
+            scheduler::GetThis()->scheduleTimer(co,m_ms);
+            return true;
+        }
+        return false;
+    }
+    void await_resume()const noexcept{}
 };
 
 } // namespace fox

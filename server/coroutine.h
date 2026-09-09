@@ -11,12 +11,6 @@
 
 namespace fox{
 
-class coroutine;   // 前置声明
-
-// 当前线程正在运行的"被调度的最外层协程"（定义于 coroutine.cpp）。
-// 由 scheduler::run 在 resume 前设置；嵌套的 co_await 值协程(Task<T>)不会改变它。
-extern thread_local coroutine* t_coroutine;
-
 // =====================================================================
 // coroutine：调度器持有的"协程单元"（类型擦除，不关心返回值类型）。
 // 只负责 resume/destroy/状态/命名；返回值的存取由 Task<T> 的 awaiter 完成。
@@ -37,6 +31,7 @@ public:
     coroutine& operator=(const coroutine&)=delete;
     ~coroutine();
 
+    std::coroutine_handle<> getHandle()const{return m_handle;}
     const std::string& getName()const noexcept{return m_name;}
     uint64_t getId()const noexcept{return m_id;}
     state getState()const noexcept{return m_state;}
@@ -47,11 +42,11 @@ public:
 
     void resume();
     void destroy();
-    void release()noexcept{m_handle=nullptr;}   // 协程自然结束时释放句柄（配合 Task<void> 的 final_suspend=suspend_never）
+    void release()noexcept{m_handle=nullptr;}
     void reset();
 
-    static coroutine* GetThis(){return t_coroutine;}
-    static void SetThis(coroutine* co){t_coroutine=co;}
+    static std::shared_ptr<coroutine> GetThis();
+    static void SetThis(std::shared_ptr<coroutine> co);
     static uint64_t GetId();
     static const char* StateToString(state s);
 
@@ -75,9 +70,9 @@ void onUnhandledException(std::exception_ptr eptr);
 template<class T=void>
 struct Task{
     struct promise_type{
-        T value{};                                     // 返回值
-        std::exception_ptr m_exception;                // 未捕获异常
-        std::coroutine_handle<> continuation=nullptr;  // 等待本 Task 完成的外层协程
+        T value{};                                  // 返回值
+        std::exception_ptr m_exception;             // 未捕获异常
+        std::shared_ptr<coroutine> continuation;    // 等待本 Task 完成的外层协程
 
         Task get_return_object()noexcept{
             return Task{std::coroutine_handle<promise_type>::from_promise(*this)};
@@ -88,12 +83,13 @@ struct Task{
             bool await_ready()noexcept{return false;}
             std::coroutine_handle<> await_suspend(std::coroutine_handle<promise_type> h)noexcept{
                 if(h.promise().continuation){
-                    return h.promise().continuation;   // 对称转移回等待者，帧由运行时回收
+                    return h.promise().continuation->getHandle();   // 对称转移回等待者，帧由运行时回收
                 }
                 return std::noop_coroutine();
             }
             void await_resume()noexcept{}
         };
+
         FinalAwaiter final_suspend()noexcept{return {};}
 
         void return_value(T _value)noexcept{
@@ -116,25 +112,38 @@ struct Task{
         }
         return *this;
     }
-    ~Task(){ if(m_handle) m_handle.destroy(); }
+    ~Task(){
+        if(m_handle){
+            m_handle.destroy();
+        }
+    }
 
+private:
     // co_await task（右值：co_await f() 场景）
     struct TaskAwaiter{
-        std::coroutine_handle<promise_type> m_handle;
+        std::coroutine_handle<promise_type> handle;
 
-        bool await_ready()noexcept{return !m_handle||m_handle.done();}
+        bool await_ready()noexcept{return !handle||handle.done();}
         std::coroutine_handle<> await_suspend(std::coroutine_handle<> h)noexcept{
-            m_handle.promise().continuation=h;
-            return m_handle;   // 对称转移启动 Task
+            handle.promise().continuation=coroutine::GetThis();
+            coroutine::SetThis(std::make_shared<coroutine>(handle));
+            return handle;   // 对称转移启动 Task
         }
         T await_resume(){
-            if(m_handle.promise().m_exception){
-                std::rethrow_exception(m_handle.promise().m_exception);
+            if(handle.promise().m_exception){
+                std::rethrow_exception(handle.promise().m_exception);
             }
-            return std::move(m_handle.promise().value);
+            return std::move(handle.promise().value);
+        }
+
+        ~TaskAwaiter(){
+            std::shared_ptr<coroutine> save=coroutine::GetThis();
+            coroutine::SetThis(handle.promise().continuation);
+            save->destroy();
         }
     };
 
+public:
     TaskAwaiter operator co_await()&&noexcept{
         return TaskAwaiter{std::exchange(m_handle,nullptr)};
     }
@@ -150,20 +159,29 @@ struct Task{
 template<>
 struct Task<void>{
     struct promise_type{
-        Task<void> get_return_object()noexcept{
-            return Task<void>{std::coroutine_handle<promise_type>::from_promise(*this)};
+        std::shared_ptr<coroutine> continuation;
+        std::exception_ptr m_exception;
+
+        Task get_return_object()noexcept{
+            return Task{std::coroutine_handle<promise_type>::from_promise(*this)};
         }
         std::suspend_always initial_suspend()noexcept{return {};}
-        std::suspend_never final_suspend()noexcept{return {};}
-        void return_void()noexcept{
-            if(t_coroutine){
-                t_coroutine->release();
+
+        struct FinalAwaiter{
+            bool await_ready()noexcept{return false;}
+            std::coroutine_handle<> await_suspend(std::coroutine_handle<promise_type> h)noexcept{
+                if(h.promise().continuation){
+                    return h.promise().continuation->getHandle();   // 对称转移回等待者，帧由运行时回收
+                }
+                return std::noop_coroutine();
             }
-        }
+            void await_resume()noexcept{}
+        };
+
+        FinalAwaiter final_suspend()noexcept{return {};}
+        void return_void()noexcept{}
         void unhandled_exception()noexcept{
-            if(t_coroutine){
-                t_coroutine->release();
-            }
+            m_exception=std::current_exception();
             onUnhandledException(std::current_exception());
         }
     };
@@ -180,29 +198,42 @@ struct Task<void>{
         }
         return *this;
     }
-    ~Task(){ if(m_handle) m_handle.destroy(); }
+    ~Task(){
+        if(m_handle){
+            m_handle.destroy();
+        }
+    }
 
-    static Task<void> ToTask(std::function<void()> cb){
+    static Task ToTask(std::function<void()> cb){
         cb();
         co_return;
     }
 
+private:
+    struct TaskAwaiter{
+        std::coroutine_handle<promise_type> handle;
+
+        bool await_ready()noexcept{return !handle||handle.done();}
+        std::coroutine_handle<> await_suspend(std::coroutine_handle<> h)noexcept{
+            handle.promise().continuation=coroutine::GetThis();
+            coroutine::SetThis(std::make_shared<coroutine>(handle));
+            return handle;
+        }
+        void await_resume(){}
+
+        ~TaskAwaiter(){
+            std::shared_ptr<coroutine> save=coroutine::GetThis();
+            coroutine::SetThis(handle.promise().continuation);
+            save->destroy();
+        }
+    };
+
+public:
+    TaskAwaiter operator co_await(){
+        return TaskAwaiter{std::exchange(m_handle,nullptr)};
+    }
+
     std::coroutine_handle<promise_type> m_handle=nullptr;
-};
-
-//=========== co_await 入口（Yield / Sleep） =========================
-struct YieldAwaiter{
-    bool await_ready()const noexcept;
-    void await_suspend(std::coroutine_handle<> h)noexcept;
-    void await_resume()const noexcept{}
-};
-
-struct SleepAwaiter{
-    uint64_t m_ms;
-    explicit SleepAwaiter(uint64_t ms)noexcept:m_ms(ms){}
-    bool await_ready()const noexcept;
-    void await_suspend(std::coroutine_handle<> h)noexcept;
-    void await_resume()const noexcept{}
 };
 
 } // namespace fox

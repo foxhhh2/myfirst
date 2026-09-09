@@ -62,8 +62,9 @@ bool TcpServer::stop(){
     return true;
 }
 
-void TcpServer::handle_client(std::shared_ptr<Socket> client){
+Task<> TcpServer::handle_client(std::shared_ptr<Socket> client){
     LOG_INFO(g_logger)<<"handle client: "<<*client;
+    co_return;
 }
 
 void TcpServer::accept(std::shared_ptr<Socket> sock){
@@ -71,7 +72,7 @@ void TcpServer::accept(std::shared_ptr<Socket> sock){
         auto client=sock->accept();
         if(client){
             client->set_recv_timeout(m_read_timeout);
-            m_worker->schedule(std::bind(&TcpServer::handle_client,shared_from_this(),client));
+            m_worker->schedule((std::bind(&TcpServer::handle_client,shared_from_this(),client))());
         }
         else{
             if(errno!=EAGAIN&&errno!=EWOULDBLOCK){

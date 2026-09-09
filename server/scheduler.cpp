@@ -82,7 +82,7 @@ void scheduler::run(){
     idleTask.m_handle=nullptr;
 
     while(true){
-        auto nco=next();
+        std::shared_ptr<coroutine> nco=next();
         if(!nco){
             if(stopping()){
                 return;
@@ -90,9 +90,9 @@ void scheduler::run(){
             nco=idleCo;
         }
         nco->setState(coroutine::state::RUNNING);
-        nco->SetThis(nco.get());
+        coroutine::SetThis(nco);
         nco->resume();
-        nco->SetThis(nullptr);
+        coroutine::SetThis(nullptr);
     }
 }
 

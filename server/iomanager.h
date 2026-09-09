@@ -29,8 +29,7 @@ public:
     bool cancelEvent(int fd,event ev);
     bool cancelAll(int fd);
     void contextResize(size_t size);
-    class IOWaiter IOWait(int fd,event ev);
-
+    
     static IOManager* GetThis();
 
 protected:
@@ -108,7 +107,19 @@ inline void RmNonblock(int fd){
     fcntl(fd,F_SETFL,flag&~O_NONBLOCK);
 }
 
+template<class T=void>
 struct IOWaiter{
+    int fd;
+    IOManager::event ev;
+
+    bool await_ready()const noexcept{return false;}
+    void await_suspend(std::coroutine_handle<typename Task<T>::promise_type> h)noexcept{
+        IOManager::GetThis()->addEvent(fd,ev);
+    }
+    void await_resume()const noexcept{}
+};
+template<>
+struct IOWaiter<void>{
     int fd;
     IOManager::event ev;
 

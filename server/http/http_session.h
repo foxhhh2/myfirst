@@ -13,12 +13,11 @@ public:
 
     const HttpRequestParser& request_parser(){return m_requst_parser;}
 
-    const HttpRequest* recv_request();
-    int send_response(const HttpResponse& response);
+    Task<const HttpRequest*> recv_request();
+    Task<int> send_response(const HttpResponse& response);
 
 private:
     HttpRequestParser m_requst_parser;
-    HttpResponseParser m_response_parser;
 };
 
 } // namespace http

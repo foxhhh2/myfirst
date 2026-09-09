@@ -10,10 +10,10 @@ public:
     SockStream(std::shared_ptr<Socket> sock,bool owner=true);
     ~SockStream();
 
-    int read(void* _buf,size_t length)override;
-    int read(std::shared_ptr<ByteArray> ba,size_t length)override;
-    int write(const void* _buf,size_t length)override;
-    int write(std::shared_ptr<ByteArray> ba,size_t length)override;
+    Task<int> read(void* _buf,size_t length)override;
+    Task<int> read(std::shared_ptr<ByteArray> ba,size_t length)override;
+    Task<int> write(const void* _buf,size_t length)override;
+    Task<int> write(std::shared_ptr<ByteArray> ba,size_t length)override;
     void close()override;
 
     std::shared_ptr<Socket> get_socket(){return m_sock;}

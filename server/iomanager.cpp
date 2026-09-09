@@ -237,10 +237,6 @@ bool IOManager::cancelAll(int fd){
     return true;
 }
 
-IOWaiter IOManager::IOWait(int fd,event ev){
-    return IOWaiter{fd,ev};
-}
-
 void IOManager::contextResize(size_t size){
     size_t presize=m_fdcontexts.size();
     if(presize<size){

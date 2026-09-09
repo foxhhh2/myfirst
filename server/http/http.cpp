@@ -162,11 +162,16 @@ std::ostream& HttpRequest::dump(std::ostream& os)const{
         <<" HTTP/"<<(m_version>>4)<<'.'<<(m_version&0x0f)<<"\r\n"
         <<"connection: "<<(m_close ? "close":"keep-alive")<<"\r\n";
     for(auto& i:m_headers){
-        if(strcasecmp(i.first.c_str(),"connection")!=0&&strcasecmp(i.first.c_str(),"content-length")!=0){
+        if(strcasecmp(i.first.c_str(),"connection")!=0){
             os<<i.first<<": "<<i.second<<"\r\n";
         }
     }
-    os<<"content-length: "<<m_body.size()<<"\r\n\r\n"<<m_body;
+    if(m_body.empty()){
+        os<<"\r\n";
+    }
+    else{
+        os<<"content-length: "<<m_body.size()<<"\r\n\r\n"<<m_body;
+    }
     return os;
 }
 
@@ -214,11 +219,16 @@ std::ostream& HttpResponse::dump(std::ostream& os)const{
         <<' '<<(m_reason.empty() ? fox::http::StatusToChars(m_status):m_reason)<<"\r\n"
         <<"connection: "<<(m_close ? "close":"keep-alive")<<"\r\n";
     for(auto& i:m_headers){
-        if(strcasecmp(i.first.c_str(),"connection")!=0&&strcasecmp(i.first.c_str(),"content-length")){
+        if(strcasecmp(i.first.c_str(),"connection")!=0){
             os<<i.first<<": "<<i.second<<"\r\n";
         }
     }
-    os<<"content-length: "<<m_body.size()<<"\r\n\r\n"<<m_body;
+    if(m_body.empty()){
+        os<<"\r\n";
+    }
+    else{
+        os<<"content-length: "<<m_body.size()<<"\r\n\r\n"<<m_body;
+    }
     return os;
 }
 

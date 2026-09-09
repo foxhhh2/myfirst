@@ -37,19 +37,19 @@ public:
 
     std::shared_ptr<Socket> accept();
     bool bind(const std::shared_ptr<Address> addr);
-    bool connect(const std::shared_ptr<Address> addr,int64_t timeout_ms=-1);
+    Task<bool> connect(const std::shared_ptr<Address> addr,int64_t timeout_ms=-1);
     bool listen(int backlog=SOMAXCONN);
     bool close();
     
-    int send(const void* buf,size_t length,int flag=0);
-    int send(const iovec* buf,size_t length,int flag=0);
-    int send_to(const std::shared_ptr<Address> to,const void* buf,size_t length,int flag=0);
-    int send_to(const std::shared_ptr<Address> to,const iovec* buf,size_t length,int flag=0);
+    Task<int> send(const void* buf,size_t length,int flag=0);
+    Task<int> send(const iovec* buf,size_t length,int flag=0);
+    Task<int> send_to(const std::shared_ptr<Address> to,const void* buf,size_t length,int flag=0);
+    Task<int> send_to(const std::shared_ptr<Address> to,const iovec* buf,size_t length,int flag=0);
     
-    int recv(void* buf,size_t length,int flag=0);
-    int recv(iovec* buf,size_t length,int flag=0);
-    int recv_from(std::shared_ptr<Address> from,char* buf,size_t length,int flag=0);
-    int recv_from(std::shared_ptr<Address> from,iovec* buf,size_t length,int flag=0);
+    Task<int> recv(void* buf,size_t length,int flag=0);
+    Task<int> recv(iovec* buf,size_t length,int flag=0);
+    Task<int> recv_from(std::shared_ptr<Address> from,char* buf,size_t length,int flag=0);
+    Task<int> recv_from(std::shared_ptr<Address> from,iovec* buf,size_t length,int flag=0);
 
     std::shared_ptr<Address> remote_address();
     std::shared_ptr<Address> local_address();

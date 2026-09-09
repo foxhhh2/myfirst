@@ -9,10 +9,11 @@ namespace fox{
 //全局id
 static std::atomic<uint64_t> s_coroutine_id=0;
 //当前线程正在运行的协程
-thread_local coroutine* t_coroutine=nullptr;
+static thread_local std::shared_ptr<coroutine> t_coroutine=nullptr;
+
+static auto g_logger=LOGGER("system");
 
 void onUnhandledException(std::exception_ptr eptr){
-    static auto g_logger=LOGGER("system");
     try{
         std::rethrow_exception(eptr);
     }
@@ -25,6 +26,14 @@ void onUnhandledException(std::exception_ptr eptr){
 }
 
 //======================= coroutine ====================================
+std::shared_ptr<coroutine> coroutine::GetThis(){
+    return t_coroutine;
+}
+
+void coroutine::SetThis(std::shared_ptr<coroutine> co){
+    t_coroutine=co;
+}
+
 coroutine::coroutine(std::coroutine_handle<> handle,const std::string_view name):
     m_handle(handle),
     m_name(name.empty() ? "UNKNOWN":name),
@@ -68,34 +77,6 @@ const char* coroutine::StateToString(state s){
     case state::EXCEPT:  return "EXCEPT";
     }
     return "UNKNOWN";
-}
-
-//====================== co_await ============================
-bool YieldAwaiter::await_ready()const noexcept{
-    return !coroutine::GetThis();
-}
-
-void YieldAwaiter::await_suspend(std::coroutine_handle<> h)noexcept{
-    // 直接把自己重新入队，调度器无需再根据状态分发
-    if(auto co=coroutine::GetThis();co){
-        scheduler::GetThis()->schedule(co->shared_from_this());
-    }
-    else{
-        h.resume();  // 防御分支：不在调度器上下文时直接继续
-    }
-}
-
-bool SleepAwaiter::await_ready()const noexcept{
-    return !coroutine::GetThis();
-}
-
-void SleepAwaiter::await_suspend(std::coroutine_handle<> h)noexcept{
-    if(auto co=coroutine::GetThis();co){
-        scheduler::GetThis()->scheduleTimer(co->shared_from_this(),m_ms);
-    }
-    else{
-        h.resume();  // 防御分支：不在调度器上下文时直接继续
-    }
 }
 
 } // namespace fox
