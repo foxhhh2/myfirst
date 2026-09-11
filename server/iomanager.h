@@ -25,6 +25,8 @@ public:
 
     //-1:fail 0:success 1:repeat event
     int addEvent(int fd,event ev,std::function<void()> cb=nullptr);
+    int addEvent(int fd,event ev,std::shared_ptr<coroutine> co);
+    int addEvent(int fd,event ev,Task<>&& t);
     bool delEvent(int fd,event ev);
     bool cancelEvent(int fd,event ev);
     bool cancelAll(int fd);
@@ -107,19 +109,29 @@ inline void RmNonblock(int fd){
     fcntl(fd,F_SETFL,flag&~O_NONBLOCK);
 }
 
-template<class T=void>
-struct IOWaiter{
-    int fd;
-    IOManager::event ev;
+// template<class T=void>
+// struct IOWaiter{
+//     int fd;
+//     IOManager::event ev;
 
-    bool await_ready()const noexcept{return false;}
-    void await_suspend(std::coroutine_handle<typename Task<T>::promise_type> h)noexcept{
-        IOManager::GetThis()->addEvent(fd,ev);
-    }
-    void await_resume()const noexcept{}
-};
-template<>
-struct IOWaiter<void>{
+//     bool await_ready()const noexcept{return false;}
+//     void await_suspend(std::coroutine_handle<typename Task<T>::promise_type> h)noexcept{
+//         IOManager::GetThis()->addEvent(fd,ev);
+//     }
+//     void await_resume()const noexcept{}
+// };
+// template<>
+// struct IOWaiter<void>{
+//     int fd;
+//     IOManager::event ev;
+
+//     bool await_ready()const noexcept{return false;}
+//     void await_suspend(std::coroutine_handle<> h)noexcept{
+//         IOManager::GetThis()->addEvent(fd,ev);
+//     }
+//     void await_resume()const noexcept{}
+// };
+struct IOWaiter{
     int fd;
     IOManager::event ev;
 

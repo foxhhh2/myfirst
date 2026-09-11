@@ -33,11 +33,6 @@ IOManager::IOManager(size_t threads,bool use_caller,const std::string_view name)
     SetNonblock(m_ticklefds[0]);
     assert(epoll_ctl(m_epfd,EPOLL_CTL_ADD,m_ticklefds[0],&ev)==0);
 
-    // ev.events=EPOLLOUT|EPOLLET;
-    // ev.data.fd=m_ticklefds[1];
-    // SetNonblock(m_ticklefds[1]);
-    // assert(epoll_ctl(m_epfd,EPOLL_CTL_ADD,m_ticklefds[1],&ev)==0);
-
     contextResize(32);
     start();
 }
@@ -54,71 +49,61 @@ IOManager::~IOManager(){
 }
 
 int IOManager::addEvent(int fd,event ev,std::function<void()> cb){
+    if(cb){
+        Task<> ta=Task<>::ToTask(cb);
+        return addEvent(fd,ev,std::move(ta));
+    }
+    return addEvent(fd,ev,coroutine::GetThis());
+}
+
+int IOManager::addEvent(int fd,event ev,std::shared_ptr<coroutine> co){
     if(fd<0){
         LOG_ERROR(g_logger)<<"IOManager::addEvent: fd="<<fd<<"<0";
         return false;
     }
 
-    std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
-    if(m_fdcontexts.size()<=fd){
-        sh_lock.unlock();
-        std::unique_lock<std::shared_mutex> uq_lock(m_mtx);
-        contextResize(static_cast<size_t>(fd*1.5));
+    FdContext* fd_ctx;
+    {
+        std::lock_guard<std::shared_mutex> lock_gad(m_mtx);
+        if(m_fdcontexts.size()<=fd){
+            contextResize(static_cast<size_t>(fd*1.5));
+        }
+        fd_ctx=m_fdcontexts[fd];
     }
-    else{
-        sh_lock.unlock();
-    }
-    sh_lock.lock();
-    FdContext* fd_ctx=m_fdcontexts[fd];
+    std::lock_guard<std::mutex> uq_lock(fd_ctx->mtx);
     if(fd_ctx->ev&ev){
         LOG_ERROR(g_logger)<<"addEvent assert fd="<<fd<<" event="<<ev<<" context.event="<<m_fdcontexts[fd]->ev;
         return 1;
     }
-    sh_lock.unlock();
     
-    std::unique_lock<std::mutex> uq_lock(fd_ctx->mtx);
     int op=fd_ctx->ev ? EPOLL_CTL_MOD:EPOLL_CTL_ADD;
     epoll_event evt;
     memset(&evt,0,sizeof(epoll_event));
     evt.events=EPOLLET|fd_ctx->ev|ev;
     evt.data.ptr=fd_ctx;
 
-    if(epoll_ctl(m_epfd,op,fd,&evt)){
+    if(std::lock_guard<std::shared_mutex> lock(m_mtx);epoll_ctl(m_epfd,op,fd,&evt)){
         LOG_FMT_ERROR(g_logger,"epoll_ctl(%d, %d, %d, %d); return (%d) (%s)",m_epfd,op,fd,evt.events,errno,strerror(errno));
         return -1;
     }
 
     fd_ctx->ev=static_cast<event>(ev|fd_ctx->ev);
-    FdContext::EventContext* ev_ctx=nullptr;
-    if(ev&READ){
-        FdContext::EventContext* ev_ctx=fd_ctx->getEventContext(READ);
-        ev_ctx->sch=this;   // 事件归属的调度器就是本 IOManager（调用方线程未必已 SetThis）
-        if(cb){
-            ev_ctx->cb.swap(cb);
-        }
-        else{
-            if(auto co=coroutine::GetThis()){
-                ev_ctx->co=co->shared_from_this();
-            }
-        }
-        m_pendingEventCount++;
+    FdContext::EventContext* ev_ctx=fd_ctx->getEventContext(ev);
+    if(ev_ctx==nullptr){
+        LOG_ERROR(g_logger)<<"IOManager::addEvent: too many event";
+        return -1;
     }
-    if(ev&WRITE){
-        FdContext::EventContext* ev_ctx=fd_ctx->getEventContext(WRITE);
-        ev_ctx->sch=this;   // 事件归属的调度器就是本 IOManager（调用方线程未必已 SetThis）
-        if(cb){
-            ev_ctx->cb.swap(cb);
-        }
-        else{
-            if(auto co=coroutine::GetThis()){
-                ev_ctx->co=co->shared_from_this();
-            }
-        }
-        m_pendingEventCount++;
-    }
+    ev_ctx->sch=this;   // 事件归属的调度器就是本 IOManager（调用方线程未必已 SetThis）
+    ev_ctx->co=co;
+    m_pendingEventCount++;
     
     tickle();   // 唤醒可能正阻塞在 epoll_wait 的 idle 线程，让它注意到新注册的 fd
     return 0;
+}
+
+int IOManager::addEvent(int fd,event ev,Task<>&& t){
+    Task ta(std::move(t));
+    return addEvent(fd,ev,std::make_shared<coroutine>(std::exchange(ta.m_handle,nullptr)));
 }
 
 bool IOManager::delEvent(int fd,event ev){
@@ -127,14 +112,16 @@ bool IOManager::delEvent(int fd,event ev){
         return false;
     }
 
-    std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
-    if(m_fdcontexts.size()<=fd){
-        return false;
+    FdContext* fd_ctx;
+    {
+        std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
+        if(m_fdcontexts.size()<=fd){
+            return false;
+        }
+        fd_ctx=m_fdcontexts[fd];
     }
-    FdContext* fd_ctx=m_fdcontexts[fd];
-    sh_lock.unlock();
 
-    std::unique_lock<std::mutex> uq_lock(fd_ctx->mtx);
+    std::lock_guard<std::mutex> uq_lock(fd_ctx->mtx);
     if(!(fd_ctx->ev&ev)){
         return false;
     }
@@ -144,7 +131,7 @@ bool IOManager::delEvent(int fd,event ev){
     memset(&evt,0,sizeof(epoll_event));
     evt.events=new_ev|EPOLLET;
     evt.data.ptr=fd_ctx;
-    if(epoll_ctl(m_epfd,op,fd,&evt)){
+    if(std::lock_guard<std::shared_mutex> lock(m_mtx);epoll_ctl(m_epfd,op,fd,&evt)){
         LOG_FMT_ERROR(g_logger,"epoll_ctl(%d, %d, %d, %d); return (%d) (%s)",m_epfd,op,fd,evt.events,errno,strerror(errno));
         return false;
     }
@@ -169,14 +156,16 @@ bool IOManager::cancelEvent(int fd,event ev){
         return false;
     }
 
-    std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
-    if(m_fdcontexts.size()<=fd){
-        return false;
+    FdContext* fd_ctx;
+    {
+        std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
+        if(m_fdcontexts.size()<=fd){
+            return false;
+        }
+        fd_ctx=m_fdcontexts[fd];
     }
-    FdContext* fd_ctx=m_fdcontexts[fd];
-    sh_lock.unlock();
 
-    std::unique_lock<std::mutex> uq_lock(fd_ctx->mtx);
+    std::lock_guard<std::mutex> uq_lock(fd_ctx->mtx);
     if(!(fd_ctx->ev&ev)){
         return false;
     }
@@ -186,7 +175,7 @@ bool IOManager::cancelEvent(int fd,event ev){
     memset(&evt,0,sizeof(epoll_event));
     evt.events=new_ev|EPOLLET;
     evt.data.ptr=fd_ctx;
-    if(epoll_ctl(m_epfd,op,fd,&evt)){
+    if(std::lock_guard<std::shared_mutex> lock(m_mtx);epoll_ctl(m_epfd,op,fd,&evt)){
         LOG_FMT_ERROR(g_logger,"epoll_ctl(%d, %d, %d, %d); return (%d) (%s)",m_epfd,op,fd,evt.events,errno,strerror(errno));
         return false;
     }
@@ -208,19 +197,21 @@ bool IOManager::cancelAll(int fd){
         return false;
     }
 
-    std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
-    if(m_fdcontexts.size()<=fd){
-        return false;
+    FdContext* fd_ctx;
+    {
+        std::shared_lock<std::shared_mutex> sh_lock(m_mtx);
+        if(m_fdcontexts.size()<=fd){
+            return false;
+        }
+        fd_ctx=m_fdcontexts[fd];
     }
-    FdContext* fd_ctx=m_fdcontexts[fd];
-    sh_lock.unlock();
 
-    std::unique_lock<std::mutex> uq_lock(fd_ctx->mtx);
+    std::lock_guard<std::mutex> uq_lock(fd_ctx->mtx);
     if(!fd_ctx->ev){
         return false;
     }
 
-    if(epoll_ctl(m_epfd,EPOLL_CTL_DEL,fd,nullptr)){
+    if(std::lock_guard<std::shared_mutex> lock(m_mtx);epoll_ctl(m_epfd,EPOLL_CTL_DEL,fd,nullptr)){
         LOG_FMT_ERROR(g_logger,"epoll_ctl(%d, EPOLL_CTL_DEL, %d, %d); return (%d) (%s)",m_epfd,fd,fd_ctx->ev,errno,strerror(errno));
         return false;
     }
@@ -272,6 +263,8 @@ uint64_t IOManager::nextIdleTimeout(){
 void IOManager::waitIdle(uint64_t timeoutMs){
     std::shared_ptr<epoll_event[]> epevts(new epoll_event[64]());
     int ms=static_cast<int>(std::min<uint64_t>(timeoutMs,5000));
+
+    std::lock_guard<std::shared_mutex> lock(m_mtx);
     int ret=epoll_wait(m_epfd,epevts.get(),64,ms);
     if(ret<0){
         if(errno!=EINTR){

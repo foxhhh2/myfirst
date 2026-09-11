@@ -48,7 +48,7 @@ void TcpServer::start(){
     }
     m_isstop=false;
     for(auto& i:m_socks){
-        m_accept_worker->addEvent(i->socket_fd(),IOManager::READ,std::bind(&TcpServer::accept,shared_from_this(),i));
+        m_accept_worker->addEvent(i->socket_fd(),IOManager::READ,accept(i,shared_from_this()));
     }
 }
 
@@ -62,28 +62,21 @@ bool TcpServer::stop(){
     return true;
 }
 
-Task<> TcpServer::handle_client(std::shared_ptr<Socket> client){
+Task<> TcpServer::handle_client(std::shared_ptr<Socket> client,std::shared_ptr<TcpServer> save){
     LOG_INFO(g_logger)<<"handle client: "<<*client;
     co_return;
 }
 
-void TcpServer::accept(std::shared_ptr<Socket> sock){
+Task<> TcpServer::accept(std::shared_ptr<Socket> sock,std::shared_ptr<TcpServer> save){
     while(m_isstop==false){
-        auto client=sock->accept();
+        auto client=co_await sock->accept();
         if(client){
             client->set_recv_timeout(m_read_timeout);
-            m_worker->schedule((std::bind(&TcpServer::handle_client,shared_from_this(),client))());
+            m_worker->schedule(handle_client(client,shared_from_this()));
         }
         else{
-            if(errno!=EAGAIN&&errno!=EWOULDBLOCK){
-                LOG_ERROR(g_logger)<<"socket accept failed errno="<<errno<<": "<<strerror(errno);
-                continue;
-            }
-            break;
+            LOG_ERROR(g_logger)<<"socket accept failed errno="<<errno<<": "<<strerror(errno);
         }
-    }
-    if(m_isstop==false){
-        m_accept_worker->addEvent(sock->socket_fd(),IOManager::READ,std::bind(&TcpServer::accept,shared_from_this(),sock));
     }
 }
     

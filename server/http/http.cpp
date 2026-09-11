@@ -4,7 +4,7 @@ namespace fox{
 namespace http{
 
 //========================== HttpRequest =====================================
-HttpRequest::HttpRequest(uint8_t v,bool close):m_method(HttpMethod::GET),m_version(v),m_close(close),m_path("/"){}
+HttpRequest::HttpRequest(uint8_t v,bool keep_alive):m_method(HttpMethod::GET),m_version(v),m_is_keep_alive(keep_alive),m_path("/"){}
 
 std::string HttpRequest::get_header(const std::string& key,const std::string& def)const{
     auto it=m_headers.find(key);
@@ -160,7 +160,7 @@ std::ostream& HttpRequest::dump(std::ostream& os)const{
         <<(m_query.empty() ? "":"?")<<m_query
         <<(m_fragment.empty() ? "":"#")<<m_fragment
         <<" HTTP/"<<(m_version>>4)<<'.'<<(m_version&0x0f)<<"\r\n"
-        <<"connection: "<<(m_close ? "close":"keep-alive")<<"\r\n";
+        <<"connection: "<<(m_is_keep_alive ? "keep-alive":"close")<<"\r\n";
     for(auto& i:m_headers){
         if(strcasecmp(i.first.c_str(),"connection")!=0){
             os<<i.first<<": "<<i.second<<"\r\n";
@@ -184,7 +184,7 @@ std::string HttpRequest::MethodToString(){
 }
 
 //========================== HttpResponse =====================================
-HttpResponse::HttpResponse(uint8_t v,bool close):m_status(HttpStatus::OK),m_version(v),m_close(close){}
+HttpResponse::HttpResponse(uint8_t v,bool keep_alive):m_status(HttpStatus::OK),m_version(v),m_is_keep_alive(keep_alive){}
 
 std::string HttpResponse::get_header(const std::string& key,const std::string& def)const{
     auto it=m_headers.find(key);
@@ -217,7 +217,7 @@ std::ostream& HttpResponse::dump(std::ostream& os)const{
     os<<"HTTP/"<<(m_version>>4)<<'.'<<(m_version&0x0f)
         <<' '<<(uint16_t)m_status
         <<' '<<(m_reason.empty() ? fox::http::StatusToChars(m_status):m_reason)<<"\r\n"
-        <<"connection: "<<(m_close ? "close":"keep-alive")<<"\r\n";
+        <<"connection: "<<(m_is_keep_alive ? "keep-alive":"close")<<"\r\n";
     for(auto& i:m_headers){
         if(strcasecmp(i.first.c_str(),"connection")!=0){
             os<<i.first<<": "<<i.second<<"\r\n";

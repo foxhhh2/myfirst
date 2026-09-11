@@ -11,7 +11,7 @@ public:
     HttpServer(bool keep_alive=true,IOManager* worker=IOManager::GetThis(),IOManager* accept_worker=IOManager::GetThis());
 
 protected:
-    Task<> handle_client(std::shared_ptr<Socket> client)override;
+    Task<> handle_client(std::shared_ptr<Socket> client,std::shared_ptr<TcpServer> save)override;
 
 private:
     bool m_is_keep_alive;

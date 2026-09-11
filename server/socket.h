@@ -35,9 +35,9 @@ public:
         return set_option(level,option,&res,length);
     }
 
-    std::shared_ptr<Socket> accept();
+    Task<std::shared_ptr<Socket>> accept();
     bool bind(const std::shared_ptr<Address> addr);
-    Task<bool> connect(const std::shared_ptr<Address> addr,int64_t timeout_ms=-1);
+    Task<bool> connect(const std::shared_ptr<Address> addr);
     bool listen(int backlog=SOMAXCONN);
     bool close();
     

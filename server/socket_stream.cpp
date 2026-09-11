@@ -6,7 +6,7 @@ namespace fox{
 SockStream::SockStream(std::shared_ptr<Socket> sock,bool owner):m_sock(sock),m_owner(owner){}
 
 SockStream::~SockStream(){
-    if(m_sock&&m_sock){
+    if(m_sock&&m_owner){
         m_sock->close();
     }
 }

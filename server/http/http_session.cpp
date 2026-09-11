@@ -11,13 +11,15 @@ Task<const HttpRequest*> HttpSession::recv_request(){
     char data[4096];
     while(true){
         int rd_len=co_await read(data,4096);
-        //LOG_INFO(g_logger)<<rd_len;
-        if(rd_len<0){
+        if(rd_len<=0){
+            if(rd_len==0){
+                LOG_INFO(g_logger)<<"HttpServer::handle_client: "<<m_sock->remote_address()<<" closed";
+            }
             co_return nullptr;
         }
         if(m_requst_parser.execute(data,rd_len)){
             LOG_ERROR(g_logger)<<"requst parse error: "<<m_requst_parser.getError();
-            co_return nullptr;
+            co_return &m_requst_parser.getData();
         }
         if(m_requst_parser.isFinished()){
             co_return &m_requst_parser.getData();

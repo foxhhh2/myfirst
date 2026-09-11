@@ -28,8 +28,8 @@ public:
     virtual bool stop();
 
 protected:
-    virtual Task<> handle_client(std::shared_ptr<Socket> client);
-    virtual void accept(std::shared_ptr<Socket> sock);
+    virtual Task<> handle_client(std::shared_ptr<Socket> client,std::shared_ptr<TcpServer> save);
+    virtual Task<> accept(std::shared_ptr<Socket> sock,std::shared_ptr<TcpServer> save);
 
     IOManager* m_worker;
     IOManager* m_accept_worker;

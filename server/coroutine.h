@@ -133,13 +133,11 @@ private:
             if(handle.promise().m_exception){
                 std::rethrow_exception(handle.promise().m_exception);
             }
-            return std::move(handle.promise().value);
-        }
-
-        ~TaskAwaiter(){
             std::shared_ptr<coroutine> save=coroutine::GetThis();
             coroutine::SetThis(handle.promise().continuation);
+            T ret=std::move(handle.promise().value);
             save->destroy();
+            return ret;
         }
     };
 
@@ -192,7 +190,9 @@ struct Task<void>{
     Task(Task&& other)noexcept:m_handle(other.m_handle){other.m_handle=nullptr;}
     Task& operator=(Task&& other)noexcept{
         if(this!=&other){
-            if(m_handle) m_handle.destroy();
+            if(m_handle){
+                m_handle.destroy();
+            }
             m_handle=other.m_handle;
             other.m_handle=nullptr;
         }
@@ -219,9 +219,7 @@ private:
             coroutine::SetThis(std::make_shared<coroutine>(handle));
             return handle;
         }
-        void await_resume(){}
-
-        ~TaskAwaiter(){
+        void await_resume(){
             std::shared_ptr<coroutine> save=coroutine::GetThis();
             coroutine::SetThis(handle.promise().continuation);
             save->destroy();

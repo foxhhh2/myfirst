@@ -185,7 +185,7 @@ int HttpRequestParser::on_headers_complete(llhttp_t* parser){
     uint8_t major=llhttp_get_http_major(parser);
     uint8_t minor=llhttp_get_http_minor(parser);
     self->m_data.version(static_cast<uint8_t>((major<<4)|minor));
-    self->m_data.set_close(!llhttp_should_keep_alive(parser));
+    self->m_data.set_keep_alive(!llhttp_should_keep_alive(parser));
 
     std::string path,query,fragment;
     splitUrl(self->m_url,path,query,fragment);
@@ -311,7 +311,7 @@ int HttpResponseParser::on_headers_complete(llhttp_t* parser){
     uint8_t major=llhttp_get_http_major(parser);
     uint8_t minor=llhttp_get_http_minor(parser);
     self->m_data.version(static_cast<uint8_t>((major<<4)|minor));
-    self->m_data.set_close(!llhttp_should_keep_alive(parser));
+    self->m_data.set_keep_alive(!llhttp_should_keep_alive(parser));
     return 0;
 }
 

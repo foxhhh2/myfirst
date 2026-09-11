@@ -43,17 +43,18 @@ void scheduler::start(){
 }
 
 void scheduler::stop(){
-    if(m_stopped){
-        return;
-    }
     {
         std::lock_guard<std::mutex> lock(m_mtx);
+        if(m_stopped){
+            return;
+        }
         m_stopping=true;
-    }
-    m_cv.notify_all();
-    tickle();                 // 唤醒阻塞在 epoll_wait 里的 idle 协程，让其退出
-    if(m_use_caller){
-        run();
+        m_cv.notify_all();
+        tickle();                 // 唤醒阻塞在 epoll_wait 里的 idle 协程，让其退出
+        if(m_use_caller){
+            lock.~lock_guard();
+            run();
+        }
     }
     for(auto& i:m_threads){
         i->join();
@@ -64,7 +65,7 @@ void scheduler::stop(){
 // idle 协程：无就绪任务时由 run() 复用。等待一次工作，再让出给调度器。
 Task<> scheduler::idleLoop(){
     while(true){
-        if(stopping()){
+        if(std::lock_guard<std::mutex> lock(m_mtx);stopping()){
             co_return;
         }
         waitIdle(nextIdleTimeout());
@@ -84,7 +85,7 @@ void scheduler::run(){
     while(true){
         std::shared_ptr<coroutine> nco=next();
         if(!nco){
-            if(stopping()){
+            if(std::lock_guard<std::mutex> lock(m_mtx);stopping()){
                 return;
             }
             nco=idleCo;
@@ -119,7 +120,6 @@ void scheduler::tickle(){
 }
 
 bool scheduler::stopping(){
-    std::lock_guard<std::mutex> lock(m_mtx);
     return m_stopping&&m_ready.empty()&&m_timers.empty();
 }
 
@@ -159,30 +159,22 @@ void scheduler::waitIdle(uint64_t timeoutMs){
 }
 
 void scheduler::schedule(std::shared_ptr<coroutine> co, int thread){
-    // if(m_stopping){
-    //     LOG_FMT_INFO(g_logger,"this scheduler: %p has stopped",GetThis());
-    //     return;
-    // }
     if(!co){
         return;
     }
-    std::lock_guard<std::mutex> lock(m_mtx);
     co->setState(coroutine::state::READY);
+    std::lock_guard<std::mutex> lock(m_mtx);
     m_ready.push_back(std::move(co));
     tickle();
 }
 
 void scheduler::scheduleTimer(std::shared_ptr<coroutine> co, uint64_t ms){
-    // if(m_stopping){
-    //     LOG_FMT_INFO(g_logger,"this scheduler: %p has stopped",GetThis());
-    //     return;
-    // }
     if(!co){
         return;
     }
     auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(ms);
-    std::lock_guard<std::mutex> lock(m_mtx);
     co->setState(coroutine::state::HOLD);
+    std::lock_guard<std::mutex> lock(m_mtx);
     m_timers.emplace(deadline,std::move(co));
     tickle();
 }

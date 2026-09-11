@@ -158,7 +158,7 @@ struct CaseInsensitiveLess{
 class HttpRequest{
 public:
     using MapType=std::map<std::string,std::string,CaseInsensitiveLess>;
-    HttpRequest(uint8_t v=0x11,bool close=true);
+    HttpRequest(uint8_t v=0x11,bool keep_alive=true);
 
     //GET /url HTTP/1.1
     //Host: ...
@@ -170,7 +170,7 @@ public:
 
     HttpMethod method()const{return m_method;}
     uint8_t version()const{return m_version;}
-    bool is_close()const{return m_close;}
+    bool is_keep_alive()const{return m_is_keep_alive;}
     const std::string& path()const{return m_path;}
     const std::string& query()const{return m_query;}
     const std::string& fragment()const{return m_fragment;}
@@ -180,7 +180,7 @@ public:
     const MapType& cookie()const{return m_cookies;}
     void method(HttpMethod meth){m_method=meth;}
     void version(uint8_t _version){m_version=_version;}
-    void set_close(bool _close){m_close=_close;}
+    void set_keep_alive(bool keep_alive){m_is_keep_alive=keep_alive;}
     void path(std::string_view _path){m_path=_path;}
     void query(std::string_view _query){m_query=_query;}
     void fragment(std::string_view _fragment){m_fragment=_fragment;}
@@ -256,7 +256,7 @@ private:
 
     HttpMethod m_method;
     uint8_t m_version;
-    bool m_close;
+    bool m_is_keep_alive;
 
     std::string m_path;
     std::string m_query;
@@ -272,7 +272,7 @@ std::ostream& operator<<(std::ostream& os,const HttpRequest& hr);
 class HttpResponse{
 public:
     using MapType=std::map<std::string,std::string,CaseInsensitiveLess>;
-    HttpResponse(uint8_t v=0x11,bool close=true);
+    HttpResponse(uint8_t v=0x11,bool keep_alive=true);
     
     //HTTP/1.1 200 OK
     //connection: close
@@ -285,13 +285,13 @@ public:
 
     HttpStatus status()const{return m_status;}
     uint8_t version()const{return m_version;}
-    bool is_close()const{return m_close;}
+    bool is_keep_alive()const{return m_is_keep_alive;}
     const std::string& body()const{return m_body;}
     const std::string& reason()const{return m_reason;}
     const MapType& headers()const{return m_headers;}
     void status(HttpStatus _status){m_status=_status;}
     void version(uint8_t _version){m_version=_version;}
-    void set_close(bool close){m_close=close;}
+    void set_keep_alive(bool keep_alive){m_is_keep_alive=keep_alive;}
     void body(std::string_view _body){m_body=_body;}
     void reason(std::string_view _reason){m_reason=_reason;}
     void header(const MapType& _headers){m_headers=_headers;}
@@ -340,7 +340,7 @@ private:
 
     HttpStatus m_status;
     uint8_t m_version;
-    bool m_close;
+    bool m_is_keep_alive;
 
     std::string m_body;
     std::string m_reason;

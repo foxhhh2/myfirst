@@ -6,6 +6,12 @@
 
 namespace fox{
 
+static std::shared_ptr<ConfigVar<int>> g_repeat_times=
+    Config::Lookup<int>("socket.repeat_times",3,"socket repeat times");
+
+std::shared_ptr<ConfigVar<int64_t>> g_connect_timeout=
+    Config::Lookup<int64_t>("socket.connect_timeout",-1L,"connect timeout");
+
 static std::shared_ptr<Logger> g_logger=LOGGER("system");
 
 std::shared_ptr<Socket> Socket::GetTCP(int family){
@@ -91,27 +97,42 @@ bool Socket::set_option(int level,int option,const void* res,size_t len){
     return !setsockopt(m_sockfd,level,option,res,(socklen_t)len);
 }
 
-std::shared_ptr<Socket> Socket::accept(){
+Task<std::shared_ptr<Socket>> Socket::accept(){
     if(m_sockfd<0){
         if(!new_sock()){
-            return nullptr;
+            co_return nullptr;
         }
     }
 
     socklen_t len;
     int accfd=::accept(m_sockfd,nullptr,nullptr);
     if(accfd<0){
-        if(errno!=EAGAIN&&errno!=EWOULDBLOCK){
-            LOG_FMT_ERROR(g_logger,"accept(%d,nullptr,nullptr) errno=%d: %s",m_sockfd,errno,strerror(errno));
+        if(errno==EAGAIN||errno==EWOULDBLOCK){
+            co_await IOWaiter{m_sockfd,IOManager::READ};
+            accfd=::accept(m_sockfd,nullptr,nullptr);
         }
-        return nullptr;
+        else if(errno==EINTR||errno==ECONNABORTED){
+            int repeat_times=g_repeat_times->getValue();
+            while(repeat_times--){
+                accfd=::accept(m_sockfd,nullptr,nullptr);
+                if(accfd<0){
+                    if(errno==EINTR||errno==ECONNABORTED){
+                        continue;
+                    }
+                }
+                break;
+            }
+            if(accfd<0){
+                co_return nullptr;
+            }
+        }
     }
     std::shared_ptr<Socket> new_sock=std::make_shared<Socket>(m_family,m_type,m_protocol);
     if(new_sock->init(accfd))[[likely]]{
-        LOG_INFO(g_logger)<<*new_sock;
-        return new_sock;
+        LOG_INFO(g_logger)<<*new_sock<<": connected";
+        co_return new_sock;
     }
-    return nullptr;
+    co_return nullptr;
 }
 
 bool Socket::bind(const std::shared_ptr<Address> addr){
@@ -133,7 +154,7 @@ bool Socket::bind(const std::shared_ptr<Address> addr){
     return true;
 }
 
-Task<bool> Socket::connect(const std::shared_ptr<Address> addr,int64_t timeout_ms){
+Task<bool> Socket::connect(const std::shared_ptr<Address> addr){
     if(m_sockfd<0){
         if(!new_sock()){
             co_return false;
@@ -145,11 +166,13 @@ Task<bool> Socket::connect(const std::shared_ptr<Address> addr,int64_t timeout_m
     }
 
     if(::connect(m_sockfd,addr->getAddr(),addr->getAddrLen())){
-        if(errno!=EINPROGRESS)[[unlikely]]{
+        if(errno==EINPROGRESS)[[unlikely]]{
+            co_await IOWaiter{m_sockfd,IOManager::WRITE};
+        }
+        else{
             LOG_ERROR(g_logger)<<"::connect errno errno="<<errno<<": "<<strerror(errno);
             co_return false;
         }
-        co_await IOWaiter<bool>{m_sockfd,IOManager::WRITE};
     }
     int error=0;
     socklen_t len=sizeof(error);
@@ -197,8 +220,23 @@ Task<int> Socket::send(const void* buf,size_t length,int flag){
     int ret=::send(m_sockfd,buf,length,flag);
     if(ret<0){
         if(errno==EAGAIN||errno==EWOULDBLOCK){
-            co_await IOWaiter<int>{m_sockfd,IOManager::WRITE};
+            co_await IOWaiter{m_sockfd,IOManager::WRITE};
             co_return ::send(m_sockfd,buf,length,flag);
+        }
+        else if(errno==EINTR){
+            int repeat_times=g_repeat_times->getValue();
+            while(repeat_times--){
+                ret=::send(m_sockfd,buf,length,flag);
+                if(ret<0){
+                    if(errno==EINTR){
+                        continue;
+                    }
+                    else if(errno==ECONNABORTED)[[unlikely]]{
+                        break;
+                    }
+                }
+                co_return ret;
+            }
         }
     }
     co_return ret;
@@ -214,8 +252,23 @@ Task<int> Socket::send(const iovec* buf,size_t length,int flag){
     int ret=::sendmsg(m_sockfd,&msg,flag);
     if(ret<0){
         if(errno==EAGAIN||errno==EWOULDBLOCK){
-            co_await IOWaiter<int>{m_sockfd,IOManager::WRITE};
+            co_await IOWaiter{m_sockfd,IOManager::WRITE};
             co_return ::sendmsg(m_sockfd,&msg,flag);
+        }
+        else if(errno==EINTR){
+            int repeat_times=g_repeat_times->getValue();
+            while(repeat_times--){
+                ret=::sendmsg(m_sockfd,&msg,flag);
+                if(ret<0){
+                    if(errno==EINTR){
+                        continue;
+                    }
+                    else if(errno==ECONNABORTED)[[unlikely]]{
+                        break;
+                    }
+                }
+                co_return ret;
+            }
         }
     }
     co_return ret;
@@ -228,8 +281,23 @@ Task<int> Socket::send_to(const std::shared_ptr<Address> to,const void* buf,size
     int ret=::sendto(m_sockfd,buf,length,flag,to->getAddr(),to->getAddrLen());
     if(ret<0){
         if(errno==EAGAIN||errno==EWOULDBLOCK){
-            co_await IOWaiter<int>{m_sockfd,IOManager::WRITE};
+            co_await IOWaiter{m_sockfd,IOManager::WRITE};
             co_return ::sendto(m_sockfd,buf,length,flag,to->getAddr(),to->getAddrLen());
+        }
+        else if(errno==EINTR){
+            int repeat_times=g_repeat_times->getValue();
+            while(repeat_times--){
+                ret=::sendto(m_sockfd,buf,length,flag,to->getAddr(),to->getAddrLen());
+                if(ret<0){
+                    if(errno==EINTR){
+                        continue;
+                    }
+                    else if(errno==ECONNABORTED)[[unlikely]]{
+                        break;
+                    }
+                }
+                co_return ret;
+            }
         }
     }
     co_return ret;
@@ -247,8 +315,23 @@ Task<int> Socket::send_to(const std::shared_ptr<Address> to,const iovec* buf,siz
     int ret=::sendmsg(m_sockfd,&msg,flag);
     if(ret<0){
         if(errno==EAGAIN||errno==EWOULDBLOCK){
-            co_await IOWaiter<int>{m_sockfd,IOManager::WRITE};
+            co_await IOWaiter{m_sockfd,IOManager::WRITE};
             co_return ::sendmsg(m_sockfd,&msg,flag);
+        }
+        else if(errno==EINTR){
+            int repeat_times=g_repeat_times->getValue();
+            while(repeat_times--){
+                ret=::sendmsg(m_sockfd,&msg,flag);
+                if(ret<0){
+                    if(errno==EINTR){
+                        continue;
+                    }
+                    else if(errno==ECONNABORTED)[[unlikely]]{
+                        break;
+                    }
+                }
+                co_return ret;
+            }
         }
     }
     co_return ret;
@@ -261,8 +344,23 @@ Task<int> Socket::recv(void* buf,size_t length,int flag){
     int ret=::recv(m_sockfd,buf,length,flag);
     if(ret<0){
         if(errno==EAGAIN||errno==EWOULDBLOCK){
-            co_await IOWaiter<int>{m_sockfd,IOManager::READ};
+            co_await IOWaiter{m_sockfd,IOManager::READ};
             co_return ::recv(m_sockfd,buf,length,flag);
+        }
+        else if(errno==EINTR){
+            int repeat_times=g_repeat_times->getValue();
+            while(repeat_times--){
+                ret=::recv(m_sockfd,buf,length,flag);
+                if(ret<0){
+                    if(errno==EINTR){
+                        continue;
+                    }
+                    else if(errno==ECONNABORTED)[[unlikely]]{
+                        break;
+                    }
+                }
+                co_return ret;
+            }
         }
     }
     co_return ret;
@@ -278,8 +376,23 @@ Task<int> Socket::recv(iovec* buf,size_t length,int flag){
     int ret=::recvmsg(m_sockfd,&msg,flag);
     if(ret<0){
         if(errno==EAGAIN||errno==EWOULDBLOCK){
-            co_await IOWaiter<int>{m_sockfd,IOManager::READ};
+            co_await IOWaiter{m_sockfd,IOManager::READ};
             co_return ::recvmsg(m_sockfd,&msg,flag);
+        }
+        else if(errno==EINTR){
+            int repeat_times=g_repeat_times->getValue();
+            while(repeat_times--){
+                ret=::recvmsg(m_sockfd,&msg,flag);
+                if(ret<0){
+                    if(errno==EINTR){
+                        continue;
+                    }
+                    else if(errno==ECONNABORTED)[[unlikely]]{
+                        break;
+                    }
+                }
+                co_return ret;
+            }
         }
     }
     co_return ret;
@@ -293,8 +406,23 @@ Task<int> Socket::recv_from(std::shared_ptr<Address> from,char* buf,size_t lengt
     int ret=::recvfrom(m_sockfd,buf,length,flag,(sockaddr*)from->getAddr(),&len);
     if(ret<0){
         if(errno==EAGAIN||errno==EWOULDBLOCK){
-            co_await IOWaiter<int>{m_sockfd,IOManager::READ};
+            co_await IOWaiter{m_sockfd,IOManager::READ};
             co_return ::recvfrom(m_sockfd,buf,length,flag,(sockaddr*)from->getAddr(),&len);
+        }
+        else if(errno==EINTR){
+            int repeat_times=g_repeat_times->getValue();
+            while(repeat_times--){
+                ret=::recvfrom(m_sockfd,buf,length,flag,(sockaddr*)from->getAddr(),&len);
+                if(ret<0){
+                    if(errno==EINTR){
+                        continue;
+                    }
+                    else if(errno==ECONNABORTED)[[unlikely]]{
+                        break;
+                    }
+                }
+                co_return ret;
+            }
         }
     }
     co_return ret;
@@ -312,8 +440,23 @@ Task<int> Socket::recv_from(std::shared_ptr<Address> from,iovec* buf,size_t leng
     int ret=::recvmsg(m_sockfd,&msg,flag);
     if(ret<0){
         if(errno==EAGAIN||errno==EWOULDBLOCK){
-            co_await IOWaiter<int>{m_sockfd,IOManager::READ};
+            co_await IOWaiter{m_sockfd,IOManager::READ};
             co_return ::recvmsg(m_sockfd,&msg,flag);
+        }
+        else if(errno==EINTR){
+            int repeat_times=g_repeat_times->getValue();
+            while(repeat_times--){
+                ret=::recvmsg(m_sockfd,&msg,flag);
+                if(ret<0){
+                    if(errno==EINTR){
+                        continue;
+                    }
+                    else if(errno==ECONNABORTED)[[unlikely]]{
+                        break;
+                    }
+                }
+                co_return ret;
+            }
         }
     }
     co_return ret;
