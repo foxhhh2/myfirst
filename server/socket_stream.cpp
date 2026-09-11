@@ -13,6 +13,7 @@ SockStream::~SockStream(){
 
 Task<int> SockStream::read(void* _buf,size_t length){
     if(!is_connected()){
+        m_sock->m_rd_err=FDNOCONN;
         co_return -1;
     }
     co_return co_await m_sock->recv(_buf,length);
@@ -20,6 +21,7 @@ Task<int> SockStream::read(void* _buf,size_t length){
 
 Task<int> SockStream::read(std::shared_ptr<ByteArray> ba,size_t length){
     if(!is_connected()){
+        m_sock->m_rd_err=FDNOCONN;
         co_return -1;
     }
     std::vector<iovec> iovs;
@@ -33,6 +35,7 @@ Task<int> SockStream::read(std::shared_ptr<ByteArray> ba,size_t length){
 
 Task<int> SockStream::write(const void* _buf,size_t length){
     if(!is_connected()){
+        m_sock->m_rd_err=FDNOCONN;
         co_return -1;
     }
     co_return co_await m_sock->send(_buf,length);
@@ -40,6 +43,7 @@ Task<int> SockStream::write(const void* _buf,size_t length){
 
 Task<int> SockStream::write(std::shared_ptr<ByteArray> ba,size_t length){
     if(!is_connected()){
+        m_sock->m_rd_err=FDNOCONN;
         co_return -1;
     }
     std::vector<iovec> iovs;

@@ -72,6 +72,11 @@ public:
     static std::shared_ptr<Socket> GetTCP(int family);
     static std::shared_ptr<Socket> GetUDP(int family);
 
+    static thread_local int m_rd_err;
+    static thread_local int m_wr_err;
+    static thread_local int m_con_err;
+    static thread_local int m_acc_err;
+
 private:
     void init_sock();
     bool new_sock();
@@ -86,6 +91,10 @@ private:
     std::shared_ptr<Address> m_local_address;
     std::shared_ptr<Address> m_remote_address;
 };
+inline thread_local int Socket::m_rd_err=0;
+inline thread_local int Socket::m_wr_err=0;
+inline thread_local int Socket::m_con_err=0;
+inline thread_local int Socket::m_acc_err=0;
 std::ostream& operator<<(std::ostream& os,const Socket& sock);
 
 enum{
@@ -97,6 +106,10 @@ enum{
 enum{
     TCP=SOCK_STREAM,
     UDP=SOCK_DGRAM,
+};
+
+enum{
+    FDNOCONN=150
 };
    
 } // namespace fox

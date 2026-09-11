@@ -349,7 +349,15 @@ private:
 };
 std::ostream& operator<<(std::ostream& os,const HttpResponse& hr);
 
-
+enum class HttpResult{
+    OK,
+    PARSE_ERROR,
+    TIMEOUT,
+    INTERRUPTED,
+    READ_ERROR,
+    WRITE_ERROR,
+    CLOSED
+};
 
 } // namespace http
 } // namespace fox

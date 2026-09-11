@@ -11,10 +11,11 @@ class HttpSession:public SockStream{
 public:
     HttpSession(std::shared_ptr<Socket> sock,bool owner=true);
 
-    const HttpRequestParser& request_parser(){return m_requst_parser;}
+    const HttpRequestParser& get_parser()const{return m_requst_parser;}
+    const HttpRequest& get_requst()const{return m_requst_parser.getData();}
 
-    Task<const HttpRequest*> recv_request();
-    Task<int> send_response(const HttpResponse& response);
+    Task<HttpResult> recv_request();
+    Task<HttpResult> send_response(const HttpResponse& response);
 
 private:
     HttpRequestParser m_requst_parser;

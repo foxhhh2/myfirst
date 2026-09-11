@@ -12,24 +12,33 @@ Task<> HttpServer::handle_client(std::shared_ptr<Socket> client,std::shared_ptr<
     HttpSession session(client);
     bool is_keep_alive=true;
     do{
-        auto req=co_await session.recv_request();
-        if(!req){
-            LOG_WARN(g_logger)<<"recv http requst failed "<<"errno="<<errno<<": "<<strerror(errno)<<" "<<session.request_parser().getError();
+        auto rd=co_await session.recv_request();
+        const HttpRequest& req=session.get_requst();
+        if(rd!=HttpResult::OK){
+            if(rd==HttpResult::PARSE_ERROR){
+                LOG_INFO(g_logger)<<"HttpServer::handle_client: parser error: "<<session.get_parser().getError();
+            }
+            else if(rd==HttpResult::CLOSED&&Socket::m_rd_err!=ECONNRESET){
+                LOG_INFO(g_logger)<<*client->remote_address()<<" closed";
+            }
+            else{
+                LOG_WARN(g_logger)<<"recv http requst failed "<<"errno="<<errno<<": "<<strerror(errno)<<" "<<session.get_parser().getError();
+            }
             co_return;
         }
         else{
-            if(session.request_parser().hasError()){
-                continue;
-            }
-            is_keep_alive=req->is_keep_alive();
+            is_keep_alive=req.is_keep_alive();
             HttpResponse rep(0x11,m_is_keep_alive&&is_keep_alive);
             rep.body("hello fox");
-            int send_size=co_await session.send_response(rep);
-            if(send_size<=0){
+            auto sd=co_await session.send_response(rep);
+            if(sd!=HttpResult::OK){
                 if(errno==EPIPE||errno==ECONNRESET){
-                    LOG_WARN(g_logger)<<"HttpServer::handle_client: "<<client->remote_address()<<" closed";
-                    break;
+                    LOG_WARN(g_logger)<<*client->remote_address()<<" closed";
                 }
+                else{
+                    LOG_WARN(g_logger)<<"recv http requst failed "<<"errno="<<errno<<": "<<strerror(errno)<<" "<<session.get_parser().getError();
+                }
+                co_return;
             }
         }
     }while(m_is_keep_alive&&is_keep_alive);
