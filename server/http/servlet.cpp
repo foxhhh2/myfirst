@@ -1,4 +1,5 @@
-#include "servlet.h"
+#include <fnmatch.h>
+#include "server/http/servlet.h"
 
 namespace fox{
 namespace http{
@@ -7,15 +8,20 @@ namespace http{
 FunctionServlet::FunctionServlet(callback cb):Servlet("FuncionServlet"),m_cb(cb){}
 
 int32_t FunctionServlet::handle(std::shared_ptr<HttpRequest> requst,
-    std::shared_ptr<HttpResponse> response,std::shared_ptr<HttpSession> session){
+    std::shared_ptr<HttpResponse>& response,std::shared_ptr<HttpSession> session){
     return m_cb(requst,response,session);
 }
 
+//=========================== ServletDispatch ==================================
 ServletDispatch::ServletDispatch():Servlet("ServletDispatch"),m_default(std::make_shared<NotFoundServlet>()){}
 
 int32_t ServletDispatch::handle(std::shared_ptr<HttpRequest> requst,
-    std::shared_ptr<HttpResponse> response,std::shared_ptr<HttpSession> session){
-
+    std::shared_ptr<HttpResponse>& response,std::shared_ptr<HttpSession> session){
+    auto slt=get_matched_servlet(requst->path());
+    if(slt){
+        return slt->handle(requst,response,session);
+    }
+    return 0;
 }
 
 void ServletDispatch::add_servlet(const std::string& url,std::shared_ptr<Servlet> slt){
@@ -82,7 +88,7 @@ std::shared_ptr<Servlet> ServletDispatch::get_matched_servlet(const std::string&
         return it->second;
     }
     for(auto& i:m_globs){
-        if(i.first==url){
+        if(!fnmatch(i.first.c_str(),url.c_str(),0)){
             return i.second;
         }
     }

@@ -7,7 +7,7 @@ namespace http{
 HttpSession::HttpSession(std::shared_ptr<Socket> sock,bool owner):SockStream(sock,owner){}
 
 Task<HttpResult> HttpSession::recv_request(){
-    HttpRequestParser parser;
+    m_requst_parser.reset();
     char data[4096];
     while(true){
         int rd_len=co_await read(data,4096);
@@ -23,10 +23,10 @@ Task<HttpResult> HttpSession::recv_request(){
         else if(rd_len==0){
             co_return HttpResult::CLOSED;
         }
-        if(parser.execute(data,rd_len)){
+        if(m_requst_parser.execute(data,rd_len)){
             co_return HttpResult::PARSE_ERROR;
         }
-        if(parser.isFinished()){
+        if(m_requst_parser.isFinished()){
             co_return HttpResult::OK;
         }
     }

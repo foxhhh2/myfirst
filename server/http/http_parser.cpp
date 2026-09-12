@@ -107,7 +107,7 @@ void parseCookies(const std::string& cookie,HttpRequest::MapType& cookies){
 }
 
 //========================== HttpRequestParser =================================
-HttpRequestParser::HttpRequestParser():m_error(false),m_finished(false){
+HttpRequestParser::HttpRequestParser():m_data(std::make_shared<HttpRequest>()),m_error(false),m_finished(false){
     llhttp_settings_init(&m_settings);
     m_settings.on_message_begin=HttpRequestParser::on_message_begin;
     m_settings.on_url=HttpRequestParser::on_url;
@@ -131,7 +131,7 @@ void HttpRequestParser::reset(){
     m_error_str.clear();
     m_error=false;
     m_finished=false;
-    m_data=HttpRequest();
+    m_data=std::make_shared<HttpRequest>();
 }
 
 int HttpRequestParser::execute(const char* data,size_t len){
@@ -172,7 +172,7 @@ int HttpRequestParser::on_header_value(llhttp_t* parser,const char* at,size_t le
 
 int HttpRequestParser::on_header_value_complete(llhttp_t* parser){
     HttpRequestParser* self=static_cast<HttpRequestParser*>(parser->data);
-    self->m_data.set_header(self->m_field,self->m_value);
+    self->m_data->set_header(self->m_field,self->m_value);
     self->m_field.clear();
     self->m_value.clear();
     return 0;
@@ -181,31 +181,31 @@ int HttpRequestParser::on_header_value_complete(llhttp_t* parser){
 int HttpRequestParser::on_headers_complete(llhttp_t* parser){
     HttpRequestParser* self=static_cast<HttpRequestParser*>(parser->data);
 
-    self->m_data.method(toHttpMethod(llhttp_get_method(parser)));
+    self->m_data->method(toHttpMethod(llhttp_get_method(parser)));
     uint8_t major=llhttp_get_http_major(parser);
     uint8_t minor=llhttp_get_http_minor(parser);
-    self->m_data.version(static_cast<uint8_t>((major<<4)|minor));
-    self->m_data.set_keep_alive(!llhttp_should_keep_alive(parser));
+    self->m_data->version(static_cast<uint8_t>((major<<4)|minor));
+    self->m_data->set_keep_alive(llhttp_should_keep_alive(parser));
 
     std::string path,query,fragment;
     splitUrl(self->m_url,path,query,fragment);
     if(path.empty()){
         path="/";
     }
-    self->m_data.path(path);
-    self->m_data.query(query);
-    self->m_data.fragment(fragment);
+    self->m_data->path(path);
+    self->m_data->query(query);
+    self->m_data->fragment(fragment);
 
     if(!query.empty()){
         HttpRequest::MapType params;
         parseParams(query,params);
-        self->m_data.params(params);
+        self->m_data->params(params);
     }
     std::string cookie;
-    if(self->m_data.has_header("Cookie",&cookie)&&!cookie.empty()){
+    if(self->m_data->has_header("Cookie",&cookie)&&!cookie.empty()){
         HttpRequest::MapType cookies;
         parseCookies(cookie,cookies);
-        self->m_data.cookie(cookies);
+        self->m_data->cookie(cookies);
     }
     return 0;
 }
@@ -224,7 +224,7 @@ int HttpRequestParser::on_body(llhttp_t* parser,const char* at,size_t length){
 int HttpRequestParser::on_message_complete(llhttp_t* parser){
     HttpRequestParser* self=static_cast<HttpRequestParser*>(parser->data);
     if(!self->m_body.empty()){
-        self->m_data.body(self->m_body);
+        self->m_data->body(self->m_body);
     }
     self->m_finished=true;
     return HPE_PAUSED;
@@ -232,7 +232,7 @@ int HttpRequestParser::on_message_complete(llhttp_t* parser){
 
 
 //========================== HttpResponseParser ================================
-HttpResponseParser::HttpResponseParser():m_error(false),m_finished(false){
+HttpResponseParser::HttpResponseParser():m_data(std::make_shared<HttpResponse>()),m_error(false),m_finished(false){
     llhttp_settings_init(&m_settings);
     m_settings.on_message_begin=HttpResponseParser::on_message_begin;
     m_settings.on_status=HttpResponseParser::on_status;
@@ -256,7 +256,7 @@ void HttpResponseParser::reset(){
     m_error_str.clear();
     m_error=false;
     m_finished=false;
-    m_data=HttpResponse();
+    m_data=std::make_shared<HttpResponse>();
 }
 
 int HttpResponseParser::execute(const char* data,size_t len){
@@ -297,7 +297,7 @@ int HttpResponseParser::on_header_value(llhttp_t* parser,const char* at,size_t l
 
 int HttpResponseParser::on_header_value_complete(llhttp_t* parser){
     HttpResponseParser* self=static_cast<HttpResponseParser*>(parser->data);
-    self->m_data.set_header(self->m_field,self->m_value);
+    self->m_data->set_header(self->m_field,self->m_value);
     self->m_field.clear();
     self->m_value.clear();
     return 0;
@@ -306,12 +306,12 @@ int HttpResponseParser::on_header_value_complete(llhttp_t* parser){
 int HttpResponseParser::on_headers_complete(llhttp_t* parser){
     HttpResponseParser* self=static_cast<HttpResponseParser*>(parser->data);
 
-    self->m_data.status(static_cast<HttpStatus>(llhttp_get_status_code(parser)));
-    self->m_data.reason(self->m_status);
+    self->m_data->status(static_cast<HttpStatus>(llhttp_get_status_code(parser)));
+    self->m_data->reason(self->m_status);
     uint8_t major=llhttp_get_http_major(parser);
     uint8_t minor=llhttp_get_http_minor(parser);
-    self->m_data.version(static_cast<uint8_t>((major<<4)|minor));
-    self->m_data.set_keep_alive(!llhttp_should_keep_alive(parser));
+    self->m_data->version(static_cast<uint8_t>((major<<4)|minor));
+    self->m_data->set_keep_alive(llhttp_should_keep_alive(parser));
     return 0;
 }
 
@@ -329,7 +329,7 @@ int HttpResponseParser::on_body(llhttp_t* parser,const char* at,size_t length){
 int HttpResponseParser::on_message_complete(llhttp_t* parser){
     HttpResponseParser* self=static_cast<HttpResponseParser*>(parser->data);
     if(!self->m_body.empty()){
-        self->m_data.body(self->m_body);
+        self->m_data->body(self->m_body);
     }
     self->m_finished=true;
     return HPE_PAUSED;

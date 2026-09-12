@@ -12,7 +12,7 @@ public:
     HttpSession(std::shared_ptr<Socket> sock,bool owner=true);
 
     const HttpRequestParser& get_parser()const{return m_requst_parser;}
-    const HttpRequest& get_requst()const{return m_requst_parser.getData();}
+    std::shared_ptr<HttpRequest> get_requst()const{return m_requst_parser.getData();}
 
     Task<HttpResult> recv_request();
     Task<HttpResult> send_response(const HttpResponse& response);

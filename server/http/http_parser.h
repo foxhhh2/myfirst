@@ -40,8 +40,8 @@ public:
     bool isFinished()const{return m_finished;}
     bool hasError()const{return m_error;}
 
-    HttpRequest& getData(){return m_data;}
-    const HttpRequest& getData()const{return m_data;}
+    std::shared_ptr<HttpRequest> getData(){return m_data;}
+    const std::shared_ptr<HttpRequest> getData()const{return m_data;}
 
     const std::string& getError()const{return m_error_str;}
 
@@ -58,7 +58,7 @@ private:
 private:
     llhttp_t m_parser;
     llhttp_settings_t m_settings;
-    HttpRequest m_data;
+    std::shared_ptr<HttpRequest> m_data;
 
     std::string m_url;      // 累积 request-target
     std::string m_field;    // 当前 header 名
@@ -85,8 +85,8 @@ public:
     bool isFinished()const{return m_finished;}
     bool hasError()const{return m_error;}
 
-    HttpResponse& getData(){return m_data;}
-    const HttpResponse& getData()const{return m_data;}
+    HttpResponse& getData(){return *m_data;}
+    const HttpResponse& getData()const{return *m_data;}
 
     const std::string& getError()const{return m_error_str;}
 
@@ -103,7 +103,7 @@ private:
 private:
     llhttp_t m_parser;
     llhttp_settings_t m_settings;
-    HttpResponse m_data;
+    std::shared_ptr<HttpResponse> m_data;
 
     std::string m_status;   // 累积 reason-phrase
     std::string m_field;
