@@ -9,10 +9,11 @@
 #include <fcntl.h>
 #include <assert.h>
 #include "server/scheduler.h"
+#include "server/timer.h"
 
 namespace fox{
 
-class IOManager:public scheduler{
+class IOManager:public scheduler,public TimerManager{
 public:
     enum event:uint8_t{
         NONE=0,
@@ -35,10 +36,12 @@ public:
     static IOManager* GetThis();
 
 protected:
-    void tickle()override;
+    void tickle();
+    
     bool stopping()override;
-    uint64_t nextIdleTimeout()override;
-    void waitIdle(uint64_t timeoutMs)override;
+    void waitIdle()override;
+    void insert_at_front()override;
+    uint64_t next_time()override;
 
 private:
     struct FdContext{
@@ -89,7 +92,7 @@ private:
     int m_epfd=0;
     int m_ticklefds[2];
     std::atomic<size_t> m_pendingEventCount{0};
-    std::shared_mutex m_mtx;
+    std::shared_mutex m_sh_mtx;
     std::vector<FdContext*> m_fdcontexts;
 };
 
