@@ -41,6 +41,7 @@ public:
 
     virtual bool stopping();
     virtual void waitIdle();// 无就绪任务时的一次阻塞等待（IOManager 覆写为 epoll_wait）
+    virtual void tickle(){} // 唤醒阻塞中的 idle 线程；普通 scheduler 靠 m_cv.notify_all 无需，IOManager 覆写为写管道
 
     static scheduler* GetThis();
     static void SetThis(scheduler* sch);

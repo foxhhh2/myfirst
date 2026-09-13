@@ -3,6 +3,7 @@
 #include "server/socket.h"
 #include "server/logdefine.h"
 #include "server/macro.h"
+#include "server/util.h"
 
 namespace fox{
 

@@ -20,3 +20,6 @@
 #else
     LOG_ERROR(LOGGER_ROOT)<<"Unknow endian";
 #endif
+
+//======================= errno ===================================
+#define FDNOCONN 150

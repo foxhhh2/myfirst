@@ -36,7 +36,7 @@ public:
     static IOManager* GetThis();
 
 protected:
-    void tickle();
+    void tickle() override;
     
     bool stopping()override;
     void waitIdle()override;
@@ -96,22 +96,6 @@ private:
     std::vector<FdContext*> m_fdcontexts;
 };
 
-inline void SetNonblock(int fd){
-    if(fd<0){
-        return;
-    }
-    int flag=fcntl(fd,F_GETFL);
-    fcntl(fd,F_SETFL,flag|O_NONBLOCK);
-}
-
-inline void RmNonblock(int fd){
-    if(fd<0){
-        return;
-    }
-    int flag=fcntl(fd,F_GETFL);
-    fcntl(fd,F_SETFL,flag&~O_NONBLOCK);
-}
-
 // template<class T=void>
 // struct IOWaiter{
 //     int fd;
@@ -145,12 +129,28 @@ struct IOWaiter{
     void await_resume()const noexcept{}
 };
 
-inline bool fd_closed(int fd){
-    int flag=fcntl(fd,F_GETFD);
-    if(flag==-1&&errno==EBADF){
-        return true;
+struct IOWaiterTimeout{
+    int fd;
+    IOManager::event ev;
+    uint64_t ms=5000;
+    std::shared_ptr<coroutine> co=coroutine::GetThis();
+    std::atomic<bool> is_timeout{false};
+
+    bool await_ready()const noexcept{return false;}
+    void await_suspend(std::coroutine_handle<> h)noexcept{
+        auto timer=TimerManager::GetThis()->addTimer(ms,false,[this](){
+            if(IOManager::GetThis()->delEvent(fd,ev)){
+                is_timeout=true;
+                scheduler::GetThis()->schedule(co);
+            }
+        });
+        IOManager::GetThis()->addEvent(fd,ev,[m_timer=timer,this](){
+            m_timer->cancel();
+            is_timeout=false;
+            scheduler::GetThis()->schedule(co);
+        });
     }
-    return false;
-}
+    bool await_resume()const noexcept{return !is_timeout;}
+};
 
 } // namespace fox

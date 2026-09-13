@@ -3,6 +3,37 @@
 namespace fox{
 namespace http{
 
+//========================== Cookie ==========================================
+std::string Cookie::dump()const{
+    std::string s;
+    s.reserve(name.size()+value.size()+64);
+    s.append(name);
+    s.push_back('=');
+    s.append(value);
+    if(!path.empty()){
+        s.append("; Path=").append(path);
+    }
+    if(!domain.empty()){
+        s.append("; Domain=").append(domain);
+    }
+    if(!expires.empty()){
+        s.append("; Expires=").append(expires);
+    }
+    if(max_age>=0){
+        s.append("; Max-Age=").append(std::to_string(max_age));
+    }
+    if(secure){
+        s.append("; Secure");
+    }
+    if(http_only){
+        s.append("; HttpOnly");
+    }
+    if(!same_site.empty()){
+        s.append("; SameSite=").append(same_site);
+    }
+    return s;
+}
+
 //========================== HttpRequest =====================================
 HttpRequest::HttpRequest(uint8_t v,bool keep_alive):m_method(HttpMethod::GET),m_version(v),m_is_keep_alive(keep_alive),m_path("/"){}
 
@@ -162,9 +193,20 @@ std::ostream& HttpRequest::dump(std::ostream& os)const{
         <<" HTTP/"<<(m_version>>4)<<'.'<<(m_version&0x0f)<<"\r\n"
         <<"connection: "<<(m_is_keep_alive ? "keep-alive":"close")<<"\r\n";
     for(auto& i:m_headers){
-        if(strcasecmp(i.first.c_str(),"connection")!=0){
+        if(strcasecmp(i.first.c_str(),"connection")!=0
+            &&strcasecmp(i.first.c_str(),"cookie")!=0){
             os<<i.first<<": "<<i.second<<"\r\n";
         }
+    }
+    if(!m_cookies.empty()){
+        os<<"cookie: ";
+        for(auto it=m_cookies.begin();it!=m_cookies.end();++it){
+            if(it!=m_cookies.begin()){
+                os<<"; ";
+            }
+            os<<it->first<<'='<<it->second;
+        }
+        os<<"\r\n";
     }
     if(m_body.empty()){
         os<<"\r\n";
@@ -213,15 +255,68 @@ bool HttpResponse::has_header(const std::string& key,std::string* value)const{
     return false;
 }
 
+std::string HttpResponse::get_cookie(const std::string& name,const std::string& def)const{
+    for(auto& c:m_cookies){
+        if(c.name==name){
+            return c.value;
+        }
+    }
+    return def;
+}
+
+void HttpResponse::set_cookie(const std::string& name,const std::string& value){
+    for(auto& c:m_cookies){
+        if(c.name==name){
+            c.value=value;
+            return;
+        }
+    }
+    Cookie c;
+    c.name=name;
+    c.value=value;
+    m_cookies.push_back(std::move(c));
+}
+
+void HttpResponse::set_cookie(const Cookie& cookie){
+    m_cookies.push_back(cookie);
+}
+
+void HttpResponse::del_cookie(const std::string& name){
+    for(auto it=m_cookies.begin();it!=m_cookies.end();){
+        if(it->name==name){
+            it=m_cookies.erase(it);
+        }
+        else{
+            ++it;
+        }
+    }
+}
+
+bool HttpResponse::has_cookie(const std::string& name,std::string* value)const{
+    for(auto& c:m_cookies){
+        if(c.name==name){
+            if(value){
+                *value=c.value;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
 std::ostream& HttpResponse::dump(std::ostream& os)const{
     os<<"HTTP/"<<(m_version>>4)<<'.'<<(m_version&0x0f)
         <<' '<<(uint16_t)m_status
         <<' '<<(m_reason.empty() ? fox::http::StatusToChars(m_status):m_reason)<<"\r\n"
         <<"connection: "<<(m_is_keep_alive ? "keep-alive":"close")<<"\r\n";
     for(auto& i:m_headers){
-        if(strcasecmp(i.first.c_str(),"connection")!=0){
+        if(strcasecmp(i.first.c_str(),"connection")!=0
+            &&strcasecmp(i.first.c_str(),"set-cookie")!=0){
             os<<i.first<<": "<<i.second<<"\r\n";
         }
+    }
+    for(auto& i:m_cookies){
+        os<<"set-cookie: "<<i.dump()<<"\r\n";
     }
     if(m_body.empty()){
         os<<"\r\n";

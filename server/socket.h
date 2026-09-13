@@ -107,9 +107,5 @@ enum{
     TCP=SOCK_STREAM,
     UDP=SOCK_DGRAM,
 };
-
-enum{
-    FDNOCONN=150
-};
-   
+ 
 } // namespace fox

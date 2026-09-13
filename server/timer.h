@@ -14,6 +14,9 @@ class TimerManager;
 class Timer:public std::enable_shared_from_this<Timer>{
 friend TimerManager;
 public:
+    bool cancel();
+    bool refresh();
+    bool reset(uint64_t ms,bool from_now);
 
 private:
     Timer(uint64_t ms,bool recurring,TimerManager* manager,std::function<void()> cb=nullptr):
@@ -42,9 +45,6 @@ private:
             return lhs.get()<rhs.get();
         }
     };
-    bool cancel();
-    bool refresh();
-    bool reset(uint64_t ms,bool from_now);
 };
 
 class TimerManager{

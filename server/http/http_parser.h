@@ -41,7 +41,7 @@ public:
     bool hasError()const{return m_error;}
 
     std::shared_ptr<HttpRequest> getData(){return m_data;}
-    const std::shared_ptr<HttpRequest> getData()const{return m_data;}
+    const std::shared_ptr<HttpRequest>& getData()const{return m_data;}
 
     const std::string& getError()const{return m_error_str;}
 
@@ -85,8 +85,8 @@ public:
     bool isFinished()const{return m_finished;}
     bool hasError()const{return m_error;}
 
-    HttpResponse& getData(){return *m_data;}
-    const HttpResponse& getData()const{return *m_data;}
+    std::shared_ptr<HttpResponse> getData(){return m_data;}
+    const std::shared_ptr<HttpResponse>& getData()const{return m_data;}
 
     const std::string& getError()const{return m_error_str;}
 

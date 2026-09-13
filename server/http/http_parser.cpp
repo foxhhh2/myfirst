@@ -106,6 +106,67 @@ void parseCookies(const std::string& cookie,HttpRequest::MapType& cookies){
     }
 }
 
+// 解析单个 Set-Cookie 值: "name=value; Path=/; HttpOnly" -> 填充 Cookie(含属性)。
+void parseSetCookie(const std::string& str,Cookie& cookie){
+    size_t semi=str.find(';');
+    std::string kv=(semi==std::string::npos)?str:str.substr(0,semi);
+
+    size_t first=kv.find_first_not_of(" \t");
+    if(first==std::string::npos){
+        return;
+    }
+    size_t last=kv.find_last_not_of(" \t");
+    kv=kv.substr(first,last-first+1);
+
+    size_t eq=kv.find('=');
+    if(eq==std::string::npos){
+        cookie.name=kv;
+    }
+    else{
+        cookie.name=kv.substr(0,eq);
+        cookie.value=kv.substr(eq+1);
+        if(cookie.value.size()>=2&&cookie.value.front()=='"'&&cookie.value.back()=='"'){
+            cookie.value=cookie.value.substr(1,cookie.value.size()-2);
+        }
+    }
+
+    if(semi!=std::string::npos){
+        size_t start=semi+1;
+        while(start<=str.size()){
+            size_t next=str.find(';',start);
+            std::string attr=(next==std::string::npos)?str.substr(start):str.substr(start,next-start);
+
+            size_t af=attr.find_first_not_of(" \t");
+            if(af!=std::string::npos){
+                attr=attr.substr(af);
+                size_t al=attr.find_last_not_of(" \t");
+                if(al!=std::string::npos){
+                    attr=attr.substr(0,al+1);
+                }
+            }
+
+            if(!attr.empty()){
+                size_t aeq=attr.find('=');
+                std::string aname=(aeq==std::string::npos)?attr:attr.substr(0,aeq);
+                std::string aval=(aeq==std::string::npos)?std::string():attr.substr(aeq+1);
+                if(strcasecmp(aname.c_str(),"path")==0) cookie.path=aval;
+                else if(strcasecmp(aname.c_str(),"domain")==0) cookie.domain=aval;
+                else if(strcasecmp(aname.c_str(),"expires")==0) cookie.expires=aval;
+                else if(strcasecmp(aname.c_str(),"max-age")==0){
+                    try{ cookie.max_age=boost::lexical_cast<int64_t>(aval); }
+                    catch(...){ cookie.max_age=-1; }
+                }
+                else if(strcasecmp(aname.c_str(),"secure")==0) cookie.secure=true;
+                else if(strcasecmp(aname.c_str(),"httponly")==0) cookie.http_only=true;
+                else if(strcasecmp(aname.c_str(),"samesite")==0) cookie.same_site=aval;
+            }
+
+            if(next==std::string::npos) break;
+            start=next+1;
+        }
+    }
+}
+
 //========================== HttpRequestParser =================================
 HttpRequestParser::HttpRequestParser():m_data(std::make_shared<HttpRequest>()),m_error(false),m_finished(false){
     llhttp_settings_init(&m_settings);
@@ -298,6 +359,13 @@ int HttpResponseParser::on_header_value(llhttp_t* parser,const char* at,size_t l
 int HttpResponseParser::on_header_value_complete(llhttp_t* parser){
     HttpResponseParser* self=static_cast<HttpResponseParser*>(parser->data);
     self->m_data->set_header(self->m_field,self->m_value);
+    if(strcasecmp(self->m_field.c_str(),"set-cookie")==0){
+        Cookie cookie;
+        parseSetCookie(self->m_value,cookie);
+        if(!cookie.name.empty()){
+            self->m_data->set_cookie(cookie);
+        }
+    }
     self->m_field.clear();
     self->m_value.clear();
     return 0;

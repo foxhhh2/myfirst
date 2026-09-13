@@ -50,6 +50,7 @@ void scheduler::stop(){
         }
         m_stopping=true;
         m_cv.notify_all();
+        tickle();
         if(m_use_caller){
             lock.unlock();
             run();
@@ -68,6 +69,7 @@ void scheduler::run(){
         std::shared_ptr<coroutine> nco=next_ready();
         if(!nco){
             if(stopping()){
+                tickle();   // 唤醒仍阻塞在 epoll_wait 的其它线程，避免它们等满 5s 超时拖慢 stop()
                 return;
             }
             waitIdle();

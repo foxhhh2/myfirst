@@ -19,28 +19,28 @@ Task<> HttpServer::handle_client(std::shared_ptr<Socket> client,std::shared_ptr<
         auto req=session->get_requst();
         if(rd!=HttpResult::OK){
             if(rd==HttpResult::PARSE_ERROR){
-                LOG_INFO(g_logger)<<"HttpServer::handle_client: parser error: "<<session->get_parser().getError();
+                LOG_INFO(g_logger)<<"HttpServer::handle_client: parser error: "<<session->get_requst_parser().getError();
             }
             else if(rd==HttpResult::CLOSED&&Socket::m_rd_err!=ECONNRESET){
                 LOG_INFO(g_logger)<<*client->remote_address()<<" closed";
                 co_return;
             }
             else{
-                LOG_WARN(g_logger)<<"recv http requst failed "<<"errno="<<errno<<": "<<strerror(errno)<<" "<<session->get_parser().getError();
+                LOG_WARN(g_logger)<<"recv http requst failed "<<"errno="<<errno<<": "<<strerror(errno);
                 co_return;
             }
         }
         else{
             is_keep_alive=req->is_keep_alive();
             std::shared_ptr<HttpResponse> rep(std::make_shared<HttpResponse>(0x11,m_is_keep_alive&&is_keep_alive));
-            m_dispatch->handle(session->get_requst(),rep,session);
+            m_dispatch->handle(req,rep,session);
             auto sd=co_await session->send_response(*rep);
             if(sd!=HttpResult::OK){
                 if(errno==EPIPE||errno==ECONNRESET){
                     LOG_WARN(g_logger)<<*client->remote_address()<<" closed";
                 }
                 else{
-                    LOG_WARN(g_logger)<<"recv http requst failed "<<"errno="<<errno<<": "<<strerror(errno)<<" "<<session->get_parser().getError();
+                    LOG_WARN(g_logger)<<"recv http requst failed "<<"errno="<<errno<<": "<<strerror(errno);
                 }
                 co_return;
             }

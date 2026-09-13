@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <stdint.h>
+#include <vector>
 #include <boost/lexical_cast.hpp>
 #include <llhttp.h>
 
@@ -151,6 +152,22 @@ struct CaseInsensitiveLess{
     bool operator()(const std::string& lhs,const std::string& rhs)const{
         return strcasecmp(lhs.c_str(),rhs.c_str())<0;
     }
+};
+
+// 一条 Cookie。请求侧只用 name/value；响应侧(Set-Cookie)还会带上属性。
+struct Cookie{
+    std::string name;
+    std::string value;
+    std::string path;
+    std::string domain;
+    std::string expires;    // Expires 的原始字符串(含 "," 分隔符)，便于原样回写
+    int64_t max_age=-1;     // Max-Age 秒数；-1 表示未设置
+    bool secure=false;
+    bool http_only=false;
+    std::string same_site;  // "Strict"/"Lax"/"None"；空表示未设置
+
+    // 序列化成 "name=value; Path=...; ..."(不含 "Set-Cookie: " 前缀)
+    std::string dump()const;
 };
 
 //http version:
@@ -301,6 +318,41 @@ public:
     void del_header(const std::string& key);
     bool has_header(const std::string& key,std::string* value=nullptr)const;
 
+    const std::vector<Cookie>& cookies()const{return m_cookies;}
+    void cookies(const std::vector<Cookie>& _cookies){m_cookies=_cookies;}
+    std::string get_cookie(const std::string& name,const std::string& def="")const;
+    void set_cookie(const std::string& name,const std::string& value);
+    void set_cookie(const Cookie& cookie);
+    void del_cookie(const std::string& name);
+    bool has_cookie(const std::string& name,std::string* value=nullptr)const;
+
+    template<class T>
+    bool cookie_as(const std::string& name,T& val){
+        std::string v;
+        if(!has_cookie(name,&v)){
+            return false;
+        }
+        try{
+            val=boost::lexical_cast<T>(v);
+            return true;
+        }
+        catch(...){}
+        return false;
+    }
+
+    template<class T>
+    T get_cookie_as(const std::string& name,const T& def=T()){
+        std::string v=get_cookie(name);
+        if(v.empty()){
+            return def;
+        }
+        try{
+            return boost::lexical_cast<T>(v);
+        }
+        catch(...){}
+        return def;
+    }
+
     template<class T>
     bool header_as(const std::string& key,T& val){
         return get_as(m_headers,key,val);
@@ -346,6 +398,7 @@ private:
     std::string m_reason;
 
     MapType m_headers;
+    std::vector<Cookie> m_cookies;
 };
 std::ostream& operator<<(std::ostream& os,const HttpResponse& hr);
 

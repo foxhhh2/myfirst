@@ -9,6 +9,7 @@
 #include <errno.h>
 #include "server/iomanager.h"
 #include "server/logdefine.h"
+#include "server/util.h"
 
 namespace fox{
 
@@ -70,32 +71,34 @@ int IOManager::addEvent(int fd,event ev,std::shared_ptr<coroutine> co){
         }
         fd_ctx=m_fdcontexts[fd];
     }
-    std::lock_guard<std::mutex> uq_lock(fd_ctx->mtx);
-    if(fd_ctx->ev&ev){
-        LOG_ERROR(g_logger)<<"addEvent assert fd="<<fd<<" event="<<ev<<" context.event="<<m_fdcontexts[fd]->ev;
-        return 1;
-    }
-    
-    int op=fd_ctx->ev ? EPOLL_CTL_MOD:EPOLL_CTL_ADD;
-    epoll_event evt;
-    memset(&evt,0,sizeof(epoll_event));
-    evt.events=EPOLLET|fd_ctx->ev|ev;
-    evt.data.ptr=fd_ctx;
+    {
+        std::lock_guard<std::mutex> uq_lock(fd_ctx->mtx);
+        if(fd_ctx->ev&ev){
+            LOG_ERROR(g_logger)<<"addEvent assert fd="<<fd<<" event="<<ev<<" context.event="<<m_fdcontexts[fd]->ev;
+            return 1;
+        }
+        
+        int op=fd_ctx->ev ? EPOLL_CTL_MOD:EPOLL_CTL_ADD;
+        epoll_event evt;
+        memset(&evt,0,sizeof(epoll_event));
+        evt.events=EPOLLET|fd_ctx->ev|ev;
+        evt.data.ptr=fd_ctx;
 
-    if(std::lock_guard<std::shared_mutex> lock(m_sh_mtx);epoll_ctl(m_epfd,op,fd,&evt)){
-        LOG_FMT_ERROR(g_logger,"epoll_ctl(%d, %d, %d, %d); return (%d) (%s)",m_epfd,op,fd,evt.events,errno,strerror(errno));
-        return -1;
-    }
+        if(epoll_ctl(m_epfd,op,fd,&evt)){
+            LOG_FMT_ERROR(g_logger,"epoll_ctl(%d, %d, %d, %d); return (%d) (%s)",m_epfd,op,fd,evt.events,errno,strerror(errno));
+            return -1;
+        }
 
-    fd_ctx->ev=static_cast<event>(ev|fd_ctx->ev);
-    FdContext::EventContext* ev_ctx=fd_ctx->getEventContext(ev);
-    if(ev_ctx==nullptr){
-        LOG_ERROR(g_logger)<<"IOManager::addEvent: too many event";
-        return -1;
+        fd_ctx->ev=static_cast<event>(ev|fd_ctx->ev);
+        FdContext::EventContext* ev_ctx=fd_ctx->getEventContext(ev);
+        if(ev_ctx==nullptr){
+            LOG_ERROR(g_logger)<<"IOManager::addEvent: too many event";
+            return -1;
+        }
+        ev_ctx->sch=this;   // 事件归属的调度器就是本 IOManager（调用方线程未必已 SetThis）
+        ev_ctx->co=co;
+        m_pendingEventCount++;
     }
-    ev_ctx->sch=this;   // 事件归属的调度器就是本 IOManager（调用方线程未必已 SetThis）
-    ev_ctx->co=co;
-    m_pendingEventCount++;
     
     tickle();   // 唤醒可能正阻塞在 epoll_wait 的 idle 线程，让它注意到新注册的 fd
     return 0;
@@ -131,7 +134,7 @@ bool IOManager::delEvent(int fd,event ev){
     memset(&evt,0,sizeof(epoll_event));
     evt.events=new_ev|EPOLLET;
     evt.data.ptr=fd_ctx;
-    if(std::lock_guard<std::shared_mutex> lock(m_sh_mtx);epoll_ctl(m_epfd,op,fd,&evt)){
+    if(epoll_ctl(m_epfd,op,fd,&evt)){
         LOG_FMT_ERROR(g_logger,"epoll_ctl(%d, %d, %d, %d); return (%d) (%s)",m_epfd,op,fd,evt.events,errno,strerror(errno));
         return false;
     }
@@ -175,7 +178,7 @@ bool IOManager::cancelEvent(int fd,event ev){
     memset(&evt,0,sizeof(epoll_event));
     evt.events=new_ev|EPOLLET;
     evt.data.ptr=fd_ctx;
-    if(std::lock_guard<std::shared_mutex> lock(m_sh_mtx);epoll_ctl(m_epfd,op,fd,&evt)){
+    if(epoll_ctl(m_epfd,op,fd,&evt)){
         LOG_FMT_ERROR(g_logger,"epoll_ctl(%d, %d, %d, %d); return (%d) (%s)",m_epfd,op,fd,evt.events,errno,strerror(errno));
         return false;
     }
@@ -211,7 +214,7 @@ bool IOManager::cancelAll(int fd){
         return false;
     }
 
-    if(std::lock_guard<std::shared_mutex> lock(m_sh_mtx);epoll_ctl(m_epfd,EPOLL_CTL_DEL,fd,nullptr)){
+    if(epoll_ctl(m_epfd,EPOLL_CTL_DEL,fd,nullptr)){
         LOG_FMT_ERROR(g_logger,"epoll_ctl(%d, EPOLL_CTL_DEL, %d, %d); return (%d) (%s)",m_epfd,fd,fd_ctx->ev,errno,strerror(errno));
         return false;
     }
@@ -285,58 +288,55 @@ void IOManager::waitIdle(){
     std::shared_ptr<epoll_event[]> epevts(new epoll_event[64]());
     int ms=static_cast<int>(std::min<uint64_t>(next_time(),5000));
 
-    {
-        std::lock_guard<std::shared_mutex> lock(m_sh_mtx);
-        int ret=epoll_wait(m_epfd,epevts.get(),64,ms);
-        if(ret<0){
-            if(errno!=EINTR){
-                LOG_FMT_ERROR(g_logger,"epoll_wait errno=%d (%s)",errno,strerror(errno));
-            }
-            return;
+    int ret=epoll_wait(m_epfd,epevts.get(),64,ms);
+    if(ret<0){
+        if(errno!=EINTR){
+            LOG_FMT_ERROR(g_logger,"epoll_wait errno=%d (%s)",errno,strerror(errno));
+        }
+        return;
+    }
+
+    for(int i=0;i<ret;i++){
+        epoll_event& epevt=epevts[i];
+        if(epevt.data.fd==m_ticklefds[0]){
+            uint8_t dummy;
+            while(read(m_ticklefds[0],&dummy,1)==1);
+            continue;
+        }
+        FdContext* fd_ctx=(FdContext*)epevt.data.ptr;
+
+        std::lock_guard<std::mutex> lock(fd_ctx->mtx);
+        if(epevt.events&(EPOLLERR|EPOLLHUP)){
+            epevt.events|=EPOLLIN|EPOLLOUT;
+        }
+        int real_event=NONE;
+        if(epevt.events&EPOLLIN){
+            real_event|=READ;
+        }
+        if(epevt.events&EPOLLOUT){
+            real_event|=WRITE;
         }
 
-        for(int i=0;i<ret;i++){
-            epoll_event& epevt=epevts[i];
-            if(epevt.data.fd==m_ticklefds[0]){
-                uint8_t dummy;
-                while(read(m_ticklefds[0],&dummy,1)==1);
-                continue;
-            }
-            FdContext* fd_ctx=(FdContext*)epevt.data.ptr;
+        if((fd_ctx->ev&real_event)==NONE){
+            continue;
+        }
 
-            std::lock_guard<std::mutex> lock(fd_ctx->mtx);
-            if(epevt.events&(EPOLLERR|EPOLLHUP)){
-                epevt.events|=EPOLLIN|EPOLLOUT;
-            }
-            int real_event=NONE;
-            if(epevt.events&EPOLLIN){
-                real_event|=READ;
-            }
-            if(epevt.events&EPOLLOUT){
-                real_event|=WRITE;
-            }
+        int left_event=(fd_ctx->ev&(~real_event));
+        int op=left_event ? EPOLL_CTL_MOD:EPOLL_CTL_DEL;
+        epevt.events=EPOLLET|left_event;
 
-            if((fd_ctx->ev&real_event)==NONE){
-                continue;
-            }
+        if(epoll_ctl(m_epfd,op,fd_ctx->fd,&epevt)){
+            LOG_FMT_ERROR(g_logger,"epoll_ctl(%d, %d, %d, %d); return (%d) (%s)",m_epfd,op,fd_ctx->fd,epevt.events,errno,strerror(errno));
+            continue;
+        }
 
-            int left_event=(fd_ctx->ev&(~real_event));
-            int op=left_event ? EPOLL_CTL_MOD:EPOLL_CTL_DEL;
-            epevt.events=EPOLLET|left_event;
-
-            if(epoll_ctl(m_epfd,op,fd_ctx->fd,&epevt)){
-                LOG_FMT_ERROR(g_logger,"epoll_ctl(%d, %d, %d, %d); return (%d) (%s)",m_epfd,op,fd_ctx->fd,epevt.events,errno,strerror(errno));
-                continue;
-            }
-
-            if(real_event&READ&fd_ctx->ev){
-                fd_ctx->triggerEvent(READ);
-                m_pendingEventCount--;
-            }
-            if(real_event&WRITE&fd_ctx->ev){
-                fd_ctx->triggerEvent(WRITE);
-                m_pendingEventCount--;
-            }
+        if(real_event&READ&fd_ctx->ev){
+            fd_ctx->triggerEvent(READ);
+            m_pendingEventCount--;
+        }
+        if(real_event&WRITE&fd_ctx->ev){
+            fd_ctx->triggerEvent(WRITE);
+            m_pendingEventCount--;
         }
     }
 
